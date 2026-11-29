@@ -19,7 +19,7 @@ It looks up the visitor behind each request, where they are, which network they 
 
 Requires Java 17 or newer and Spring Boot 3 or 4.
 
-Without an API key a lookup is on Unlimited, the free plan: the country, the network and the company behind the address, Tor, relay and anycast, with no daily or monthly cap. Every lookup your app makes comes from your server's one address, though, so a busy site will see bursts refused. A paid plan answers every field, VPN, the proxy flags, hosting, CDN, the bot, carrier, satellite and service flags and the city among them; create a key in the [console](https://app.internetdata.io). A free account tries every field.
+A lookup needs no key to try: without one it answers the basics, the country, the network behind the address, Tor, relay and anycast. The company and its abuse contact are not in the basics; a free key's full answers and a paid plan carry them. A free key answers more, every field on your organization's first lookups each UTC day and then the basics. Every lookup your app makes comes from your server's one address, though, so a busy site will see bursts refused. A paid plan answers every field, VPN, the proxy flags, hosting, CDN, the bot, carrier, satellite and service flags, the company and the city among them; create a key in the [console](https://app.internetdata.io).
 
 ```yaml
 # application.yml
@@ -27,7 +27,7 @@ internetdata:
   api-key: ${INTERNETDATA_API_KEY}
 ```
 
-If `INTERNETDATA_API_KEY` is unset, Spring leaves `${INTERNETDATA_API_KEY}` as written. The starter then sends no key, so lookups are on Unlimited, and a warning at startup names the variable. To run without a key on purpose, write `${INTERNETDATA_API_KEY:}`.
+If `INTERNETDATA_API_KEY` is unset, Spring leaves `${INTERNETDATA_API_KEY}` as written. The starter then sends no key, so lookups answer the basics, and a warning at startup names the variable. To run without a key on purpose, write `${INTERNETDATA_API_KEY:}`.
 
 The filter auto-configures itself. Read the answer anywhere downstream:
 
@@ -58,9 +58,9 @@ A condition is written in the shape of a served answer, keyed by the same names 
 
 ```yaml
 block-condition:
-  - asn: { type: hosting }            # the network's type, on a paid plan or the trial
+  - asn: { type: hosting }            # the network's type, on a paid plan or a free key's full answers
   - is_anycast: true                  # anycast
-  - is_satellite: true                # satellite space, on a paid plan or the trial
+  - is_satellite: true                # satellite space, on a paid plan or a free key's full answers
   - is_hosting: true                  # traffic from servers, not people
   - is_cdn: true
   - is_vpn: true                      # anonymity
@@ -122,13 +122,13 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-Unlimited, with a key or without one, leaves out `isVpn()`, `isHosting()`, `isCdn()`, the four proxy flags and the bot, carrier, satellite and service flags, the detail behind them, and the paid members inside `location()`, `asn()`, `company()` and `abuse()`, such as `location().getCity()`. A member your plan does not include is an empty `Optional`, or null inside those four objects, which means "not in your plan" rather than "checked, and no". The bot, carrier, satellite and service flags are plain booleans, so one your plan leaves out reads `false`, and a `block-condition` on one reports it as missing.
+The basics, which a lookup with no key answers and so does a free key past its organization's full answers for the day, leave out `isVpn()`, `isHosting()`, `isCdn()`, the four proxy flags, the bot, carrier, satellite and service flags, the detail behind them, the company, the abuse contact and the paid members inside `location()` and `asn()`, such as `location().getCity()`. A member your plan does not include is an empty `Optional`, or null inside those two objects, which means "not in your plan" rather than "checked, and no". Three kinds keep their type instead: the bot, carrier, satellite and service flags are plain booleans, so one your plan leaves out reads `false`; `asn().getType()` is null; and `company()` and `abuse()` read an empty `Company` or `AbuseContact` (the name and domain, or the email, empty strings). A `block-condition` on any of them reports it as missing.
 
 ```java
 result.isVpn().orElse(false)   // when you only want the flag
 ```
 
-A `block-condition` naming a member your plan does not serve, `location.city` on Unlimited included, can never match, so the filter warns once instead of failing silently. Set `on-missing-field: throw` to make it an error.
+A `block-condition` naming a member your plan does not serve, `location.city` in the basics included, can never match, so the filter warns once instead of failing silently. Set `on-missing-field: throw` to make it an error.
 
 ## Other Libraries
 

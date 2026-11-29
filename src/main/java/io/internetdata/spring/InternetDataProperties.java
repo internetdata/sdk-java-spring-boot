@@ -11,8 +11,8 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "internetdata")
 public class InternetDataProperties {
     /**
-     * Your API key. Without one a lookup is on Unlimited, the free plan, and every lookup shares the
-     * rate limit of the server's one address.
+     * Your API key. Without one a lookup answers the basics, and every lookup shares the allowance
+     * and the rate limit of the server's one address.
      */
     private String apiKey;
 
