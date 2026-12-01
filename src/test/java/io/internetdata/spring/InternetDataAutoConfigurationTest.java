@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class InternetDataAutoConfigurationTest {
     // Served answers from the corpus's lookup cases, about its own public address.
-    private static final String UNLIMITED = StubClients.answer("unlimited-answer");
+    private static final String FREE = StubClients.answer("free-answer");
     private static final String PAID = StubClients.answer("paid-full-shape");
     private static final String PUBLIC_IP = "146.70.116.130";
     private static final String RESPROXY_SEEN_SEVEN_TIMES =
@@ -82,7 +82,7 @@ class InternetDataAutoConfigurationTest {
     // The README's first condition, through the binder that hands every value over as a string.
     @Test
     void aCountryConditionFromYamlBlocksAndAnotherCountryPasses() {
-        HttpServer server = serving(UNLIMITED);
+        HttpServer server = serving(FREE);
         try {
             runner(server, "internetdata.block-condition[0].location.country[0]=CU",
                     "internetdata.block-condition[0].location.country[1]=AT").run(context ->
@@ -302,7 +302,7 @@ class InternetDataAutoConfigurationTest {
     private static HttpServer recordingAuthorization(List<String> sent) {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            byte[] bytes = StubClients.with(UNLIMITED, "ip", "\"" + PUBLIC_IP + "\"")
+            byte[] bytes = StubClients.with(FREE, "ip", "\"" + PUBLIC_IP + "\"")
                     .getBytes(StandardCharsets.UTF_8);
             server.createContext("/", exchange -> {
                 String authorization = exchange.getRequestHeaders().getFirst("Authorization");

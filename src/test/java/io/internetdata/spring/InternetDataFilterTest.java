@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class InternetDataFilterTest {
     // Served answers from the corpus's lookup cases, about its own public address.
-    private static final String UNLIMITED = StubClients.answer("unlimited-answer");
+    private static final String FREE = StubClients.answer("free-answer");
     private static final String PAID = StubClients.answer("paid-full-shape");
     private static final String PUBLIC_IP = "146.70.116.130";
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -78,7 +78,7 @@ class InternetDataFilterTest {
 
     @Test
     void enrichesTheRequestAndLeavesTheDecisionToTheApp() throws Exception {
-        Core<HttpServletRequest> core = coreServing(UNLIMITED, PUBLIC_IP);
+        Core<HttpServletRequest> core = coreServing(FREE, PUBLIC_IP);
         InternetDataFilter filter = new InternetDataFilter(core, InternetDataFilter::refuse);
         MockHttpServletRequest request = request();
 
@@ -86,14 +86,14 @@ class InternetDataFilterTest {
         Lookup lookup = InternetDataFilter.lookup(request).orElseThrow();
         assertEquals("AT", lookup.result().orElseThrow().location().getCountry());
         assertTrue(lookup.result().orElseThrow().isVpn().isEmpty(),
-                "Unlimited leaves is_vpn out, and absent is not false");
+                "The free answer leaves is_vpn out, and absent is not false");
         assertEquals(PUBLIC_IP, lookup.ip().orElseThrow());
     }
 
     @Test
     void blocksOnACountryConditionAndTheChainNeverRuns() throws Exception {
         Options<HttpServletRequest> options = new Options<HttpServletRequest>()
-                .client(StubClients.serving(UNLIMITED, PUBLIC_IP))
+                .client(StubClients.serving(FREE, PUBLIC_IP))
                 .ipSelector(request -> PUBLIC_IP)
                 .blockCondition(Map.of("location", Map.of("country", List.of("DE", "AT"))));
         InternetDataFilter filter = new InternetDataFilter(
@@ -116,7 +116,7 @@ class InternetDataFilterTest {
 
     @Test
     void anotherCountryPasses() throws Exception {
-        assertEquals(200, statusFor(UNLIMITED, Map.of("location", Map.of("country", "DE"))));
+        assertEquals(200, statusFor(FREE, Map.of("location", Map.of("country", "DE"))));
     }
 
     @Test
@@ -131,7 +131,7 @@ class InternetDataFilterTest {
     @Test
     void aPrivateClientAddressIsAnsweredLocallyAndNeverBlocks() throws Exception {
         Options<HttpServletRequest> options = new Options<HttpServletRequest>()
-                .client(StubClients.serving(UNLIMITED, PUBLIC_IP))
+                .client(StubClients.serving(FREE, PUBLIC_IP))
                 .blockCondition(Map.of("is_vpn", true))
                 .onWarn(message -> { });
         InternetDataFilter filter = new InternetDataFilter(
@@ -148,7 +148,7 @@ class InternetDataFilterTest {
     @Test
     void aForgedXForwardedForIsIgnoredByDefault() throws Exception {
         Options<HttpServletRequest> options = new Options<HttpServletRequest>()
-                .client(StubClients.serving(UNLIMITED, PUBLIC_IP))
+                .client(StubClients.serving(FREE, PUBLIC_IP))
                 .onWarn(message -> { });
         InternetDataFilter filter = new InternetDataFilter(
                 new Core<>(options, SELECTORS.defaultSelector()), InternetDataFilter::refuse);
@@ -159,7 +159,7 @@ class InternetDataFilterTest {
         assertEquals("127.0.0.1", InternetDataFilter.lookup(request).orElseThrow().ip().orElseThrow());
 
         Options<HttpServletRequest> viaHeader = new Options<HttpServletRequest>()
-                .client(StubClients.serving(UNLIMITED, PUBLIC_IP))
+                .client(StubClients.serving(FREE, PUBLIC_IP))
                 .ipSelector(SELECTORS.forwardedFor(0));
         InternetDataFilter explicit = new InternetDataFilter(
                 new Core<>(viaHeader, SELECTORS.defaultSelector()), InternetDataFilter::refuse);
@@ -172,7 +172,7 @@ class InternetDataFilterTest {
     @Test
     void skipLeavesTheRequestUntouched() throws Exception {
         Options<HttpServletRequest> options = new Options<HttpServletRequest>()
-                .client(StubClients.serving(UNLIMITED, PUBLIC_IP))
+                .client(StubClients.serving(FREE, PUBLIC_IP))
                 .ipSelector(request -> PUBLIC_IP)
                 .blockCondition(Map.of("is_vpn", true))
                 .skip(request -> true);
@@ -196,6 +196,41 @@ class InternetDataFilterTest {
 
         assertEquals(200, run(filter, request).getStatus());
         assertTrue(InternetDataFilter.lookup(request).orElseThrow().error().isPresent());
+    }
+
+    // The corpus's capped answer: a lookup that raises quota_exceeded is a failed one, so the visitor
+    // goes through with nothing attached, or is refused under failClosed.
+    @Test
+    void aCappedLookupLetsTheVisitorThroughWithNothingAttached() throws Exception {
+        String capped = middleware.get("capped").get("body").toString();
+        Options<HttpServletRequest> options = new Options<HttpServletRequest>()
+                .client(StubClients.serving(capped, PUBLIC_IP))
+                .ipSelector(request -> PUBLIC_IP)
+                .blockCondition(Map.of("is_vpn", true));
+        InternetDataFilter filter = new InternetDataFilter(
+                new Core<>(options, SELECTORS.defaultSelector()), InternetDataFilter::refuse);
+        MockHttpServletRequest request = request();
+
+        assertEquals(200, run(filter, request).getStatus());
+        Lookup lookup = InternetDataFilter.lookup(request).orElseThrow();
+        assertTrue(lookup.result().isEmpty(), "the capped answer's basics are not attached");
+        assertEquals(io.internetdata.ErrorKind.QUOTA_EXCEEDED, lookup.error().orElseThrow().kind());
+    }
+
+    @Test
+    void aCappedLookupIsRefusedUnderFailClosed() throws Exception {
+        String capped = middleware.get("capped").get("body").toString();
+        Options<HttpServletRequest> options = new Options<HttpServletRequest>()
+                .client(StubClients.serving(capped, PUBLIC_IP))
+                .ipSelector(request -> PUBLIC_IP)
+                .blockCondition(Map.of("is_vpn", true))
+                .failClosed(true);
+        InternetDataFilter filter = new InternetDataFilter(
+                new Core<>(options, SELECTORS.defaultSelector()), InternetDataFilter::refuse);
+        MockHttpServletRequest request = request();
+
+        assertEquals(403, run(filter, request).getStatus());
+        assertTrue(InternetDataFilter.lookup(request).orElseThrow().result().isEmpty());
     }
 
     private static int statusFor(String body, Map<String, Object> condition) throws Exception {

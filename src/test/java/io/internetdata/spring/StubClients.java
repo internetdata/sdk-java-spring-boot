@@ -27,9 +27,9 @@ final class StubClients {
     private StubClients() {}
 
     /**
-     * A served answer from the corpus's lookup cases: {@code unlimited-answer}, Unlimited's, or
-     * {@code paid-full-shape}, a paid plan's. A served answer needs every member the spec requires,
-     * so {@code {"ip": ...}} alone is no answer here.
+     * A served answer from the corpus's lookup cases: {@code free-answer}, the basics a lookup with no
+     * key gets, or {@code paid-full-shape}, a paid plan's. A served answer needs every member the spec
+     * requires, so {@code {"ip": ...}} alone is no answer here.
      */
     static String answer(String name) {
         for (JsonNode c : CORPUS.get("lookup")) {

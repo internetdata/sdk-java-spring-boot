@@ -107,6 +107,8 @@ If the address resolves to a private one, the filter says so once. That is expec
 
 The request is let through, and the reason is on `lookup.error()`. Our outage should not become yours, so a network failure, a rate limit or a rejected key all fail open. Set `fail-closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
+A capped answer is a failed lookup too: once your organization's lookups with every field are used up (a free key's for the UTC day, a paid key's quota or overage cap), the client raises `quota_exceeded` instead of handing the basics back, so the request goes through with nothing attached, or is blocked under `fail-closed`. The starter logs it at error level, naming `quota_exceeded`, at most once a minute, so a spent allowance is never silent.
+
 ## Cost and latency
 
 Answers are cached for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2500 ms by default and not retried: on a request path, failing open quickly beats holding a visitor while we try again.
@@ -122,7 +124,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The basics, which a lookup with no key answers and so does a free key past its organization's full answers for the day, leave out `isVpn()`, `isHosting()`, `isCdn()`, the four proxy flags, the bot, carrier, satellite and service flags, the detail behind them, the company, the abuse contact and the paid members inside `location()` and `asn()`, such as `location().getCity()`. A member your plan does not include is an empty `Optional`, or null inside those two objects, which means "not in your plan" rather than "checked, and no". Three kinds keep their type instead: the bot, carrier, satellite and service flags are plain booleans, so one your plan leaves out reads `false`; `asn().getType()` is null; and `company()` and `abuse()` read an empty `Company` or `AbuseContact` (the name and domain, or the email, empty strings). A `block-condition` on any of them reports it as missing.
+The basics, which a lookup with no key answers and so does a free key past its organization's full answers for the day, leave out `isVpn()`, `isHosting()`, `isCdn()`, the four proxy flags, the bot, carrier, satellite and service flags, the detail behind them, the company, the abuse contact and the paid members inside `location()` and `asn()`, such as `location().getCity()`. A member your plan does not include is an empty `Optional`, or null inside those two objects (`asn().getType()` too), which means "not in your plan" rather than "checked, and no". A `block-condition` on any of them reports it as missing.
 
 ```java
 result.isVpn().orElse(false)   // when you only want the flag
