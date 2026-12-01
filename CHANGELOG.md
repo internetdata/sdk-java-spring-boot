@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.0 - 2026-12-01
+
+### Breaking changes
+
+- Require internetdata 4.0.0: a capped lookup fails open and is logged, and a left-out member reads absent ([`06b1d11`](https://github.com/internetdata/sdk-java-spring-boot/commit/06b1d111917baedab2f576fd08d55dd1f4a58bad))
+
 ## 2.0.0 - 2026-11-26
 
 ### Breaking changes
