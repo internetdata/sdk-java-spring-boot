@@ -19,7 +19,7 @@ It looks up the visitor behind each request, where they are, which network they 
 
 Requires Java 17 or newer and Spring Boot 3 or 4.
 
-A lookup needs no key to try: without one it answers the basics, the country, the network behind the address, Tor, relay and anycast. The company and its abuse contact are not in the basics; a free key's full answers and a paid plan carry them. A free key answers more, every field on your organization's first lookups each UTC day and then the basics. Every lookup your app makes comes from your server's one address, though, so a busy site will see bursts refused. A paid plan answers every field, VPN, the proxy flags, hosting, CDN, the bot, carrier, satellite and service flags, the company and the city among them; create a key in the [console](https://app.internetdata.io).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails (below) until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and more, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```yaml
 # application.yml
@@ -27,7 +27,7 @@ internetdata:
   api-key: ${INTERNETDATA_API_KEY}
 ```
 
-If `INTERNETDATA_API_KEY` is unset, Spring leaves `${INTERNETDATA_API_KEY}` as written. The starter then sends no key, so lookups answer the basics, and a warning at startup names the variable. To run without a key on purpose, write `${INTERNETDATA_API_KEY:}`.
+If `INTERNETDATA_API_KEY` is unset, Spring leaves `${INTERNETDATA_API_KEY}` as written. The starter does not send that text as a key, and a warning at startup names the variable.
 
 The filter auto-configures itself. Read the answer anywhere downstream:
 
@@ -58,9 +58,9 @@ A condition is written in the shape of a served answer, keyed by the same names 
 
 ```yaml
 block-condition:
-  - asn: { type: hosting }            # the network's type, on a paid plan or a free key's full answers
+  - asn: { type: hosting }            # the network's type, on the Data plan
   - is_anycast: true                  # anycast
-  - is_satellite: true                # satellite space, on a paid plan or a free key's full answers
+  - is_satellite: true                # satellite space, on the Data plan
   - is_hosting: true                  # traffic from servers, not people
   - is_cdn: true
   - is_vpn: true                      # anonymity
@@ -107,7 +107,7 @@ If the address resolves to a private one, the filter says so once. That is expec
 
 The request is let through, and the reason is on `lookup.error()`. Our outage should not become yours, so a network failure, a rate limit or a rejected key all fail open. Set `fail-closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-A capped answer is a failed lookup too: once your organization's lookups with every field are used up (a free key's for the UTC day, a paid key's quota or overage cap), the client raises `quota_exceeded` instead of handing the basics back, so the request goes through with nothing attached, or is blocked under `fail-closed`. The starter logs it at error level, naming `quota_exceeded`, at most once a minute, so a spent allowance is never silent.
+A key past its organization's quota is a failed lookup too: the API refuses it with a `429`, which the client raises as `quota_exceeded`, so the request goes through with nothing attached, or is blocked under `fail-closed`. An answer whose `cap_reached` member is true (none is today) raises the same kind, and the starter logs it at error level, naming `quota_exceeded`, at most once a minute, so a spent quota is never silent.
 
 ## Cost and latency
 
@@ -124,7 +124,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The basics, which a lookup with no key answers and so does a free key past its organization's full answers for the day, leave out `isVpn()`, `isHosting()`, `isCdn()`, the four proxy flags, the bot, carrier, satellite and service flags, the detail behind them, the company, the abuse contact and the paid members inside `location()` and `asn()`, such as `location().getCity()`. A member your plan does not include is an empty `Optional`, or null inside those two objects (`asn().getType()` too), which means "not in your plan" rather than "checked, and no". A `block-condition` on any of them reports it as missing.
+The basics, which a free key answers, leave out `isVpn()`, `isHosting()`, `isCdn()`, the four proxy flags, the bot, carrier, satellite and service flags, the detail behind them, the company, the abuse contact and the paid members inside `location()` and `asn()`, such as `location().getCity()`. A member your plan does not include is an empty `Optional`, or null inside those two objects (`asn().getType()` too), which means "not in your plan" rather than "checked, and no". A `block-condition` on any of them reports it as missing.
 
 ```java
 result.isVpn().orElse(false)   // when you only want the flag

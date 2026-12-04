@@ -11,8 +11,8 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "internetdata")
 public class InternetDataProperties {
     /**
-     * Your API key. Without one a lookup answers the basics, and every lookup shares the allowance
-     * and the rate limit of the server's one address.
+     * Your API key, from the console at https://app.internetdata.io, where a free one needs no
+     * card. Every lookup counts against its organization's quota.
      */
     private String apiKey;
 

@@ -94,9 +94,7 @@ public class InternetDataAutoConfiguration {
         }
         if (configured.contains("${")) {
             LOG.log(System.Logger.Level.WARNING, "internetdata: api-key is " + configured
-                    + ", a placeholder nothing resolved, so lookups go without a key and answer "
-                    + "the basics. Set the variable it names, or give it an empty default "
-                    + "(${INTERNETDATA_API_KEY:}) to run without a key on purpose");
+                    + ", a placeholder nothing resolved, so no key is sent. Set the variable it names");
             return null;
         }
         return configured;
