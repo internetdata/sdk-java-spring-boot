@@ -12,6 +12,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Clients pointed at a real HTTP server on an ephemeral port.
@@ -63,11 +64,26 @@ final class StubClients {
         return clientOn(500, "{\"error\":\"boom\"}");
     }
 
+    /**
+     * Answers every lookup with {@code body}, about {@code ip}, and appends the path each one asked
+     * for to {@code paths}.
+     */
+    static InternetData recording(String body, String ip, List<String> paths) {
+        return clientOn(200, with(body, "ip", MAPPER.valueToTree(ip).toString()), paths);
+    }
+
     private static InternetData clientOn(int status, String body) {
+        return clientOn(status, body, null);
+    }
+
+    private static InternetData clientOn(int status, String body, List<String> paths) {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             server.createContext("/", exchange -> {
+                if (paths != null) {
+                    paths.add(exchange.getRequestURI().getPath());
+                }
                 exchange.getResponseHeaders().add("content-type", "application/json");
                 exchange.sendResponseHeaders(status, bytes.length);
                 exchange.getResponseBody().write(bytes);

@@ -17,6 +17,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -244,6 +245,46 @@ class InternetDataAutoConfigurationTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    // A proxy that adds a line of its own leaves two X-Forwarded-For lines, one list (RFC 9110 section
+    // 5.3), and getHeader returns the first, the visitor's. The selector the property builds is handed
+    // every line in order, so a selector counting from the right sees the proxy's entry.
+    @Test
+    @SuppressWarnings("unchecked")
+    void aRepeatedClientIpHeaderReachesTheSelectorAsOneList() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
+                .withPropertyValues("internetdata.api-key=k", "internetdata.client-ip-header=X-Forwarded-For")
+                .run(context -> {
+                    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
+                    request.addHeader("X-Forwarded-For", "6.6.6.6");
+                    request.addHeader("X-Forwarded-For", "203.0.113.9, 8.8.8.8");
+                    Function<HttpServletRequest, String> selector =
+                            context.getBean("internetdataIpSelector", Function.class);
+
+                    assertEquals("6.6.6.6, 203.0.113.9, 8.8.8.8", selector.apply(request));
+                });
+    }
+
+    // One line is read as it was, and none falls back to the socket peer.
+    @Test
+    @SuppressWarnings("unchecked")
+    void aSingleOrMissingClientIpHeaderIsReadAsBefore() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
+                .withPropertyValues("internetdata.api-key=k", "internetdata.client-ip-header=CF-Connecting-IP")
+                .run(context -> {
+                    Function<HttpServletRequest, String> selector =
+                            context.getBean("internetdataIpSelector", Function.class);
+                    MockHttpServletRequest one = new MockHttpServletRequest("GET", "/");
+                    one.addHeader("CF-Connecting-IP", "8.8.8.8");
+                    MockHttpServletRequest none = new MockHttpServletRequest("GET", "/");
+                    none.setRemoteAddr(PUBLIC_IP);
+
+                    assertEquals("8.8.8.8", selector.apply(one));
+                    assertEquals(PUBLIC_IP, selector.apply(none));
+                });
     }
 
     @Test

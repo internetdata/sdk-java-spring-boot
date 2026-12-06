@@ -101,6 +101,8 @@ internetdata:
 
 A callable cannot live in YAML, so anything more exotic, a chain depth or your own logic, means defining a `Function<HttpServletRequest, String>` bean named `internetdataIpSelector`. Every bean here is `@ConditionalOnMissingBean`, so yours replaces ours rather than colliding with it.
 
+A selector of your own that reads a header should read every line of it: a proxy that adds a line of its own leaves `X-Forwarded-For` twice, and `request.getHeader(name)` returns only the first, which the visitor may have written. `String.join(", ", Collections.list(request.getHeaders(name)))` reads them as the one list they are, in order.
+
 If the address resolves to a private one, the filter says so once. That is expected locally and is the signal to fix your configuration anywhere else.
 
 ## When a lookup fails

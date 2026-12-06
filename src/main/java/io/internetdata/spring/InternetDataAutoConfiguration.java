@@ -15,6 +15,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
 import org.springframework.util.AntPathMatcher;
 
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.function.Function;
 
@@ -33,8 +35,26 @@ import java.util.function.Function;
 public class InternetDataAutoConfiguration {
     private static final System.Logger LOG = System.getLogger("io.internetdata");
 
-    private static final Selectors<HttpServletRequest> SELECTORS = new Selectors<>(
-            request -> new RequestView(request::getHeader, request::getRemoteAddr));
+    private static final Selectors<HttpServletRequest> SELECTORS =
+            new Selectors<>(InternetDataAutoConfiguration::requestView);
+
+    /**
+     * What a selector reads of a request. A header sent on several lines is one comma-separated
+     * list in order (RFC 9110 section 5.3), where {@code getHeader} returns the first line alone:
+     * a visitor's own {@code X-Forwarded-For} line would stand in front of the one a proxy added.
+     */
+    static RequestView requestView(HttpServletRequest request) {
+        return new RequestView(name -> joinedHeader(request, name), request::getRemoteAddr);
+    }
+
+    private static String joinedHeader(HttpServletRequest request, String name) {
+        Enumeration<String> lines = request.getHeaders(name);
+        if (lines == null) {
+            return request.getHeader(name);
+        }
+        List<String> values = Collections.list(lines);
+        return values.isEmpty() ? null : String.join(", ", values);
+    }
 
     /**
      * {@code getRemoteAddr}, the socket peer, unless a header is named.

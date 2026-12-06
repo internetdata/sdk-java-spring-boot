@@ -7,7 +7,6 @@ import io.internetdata.middleware.Condition;
 import io.internetdata.middleware.Core;
 import io.internetdata.middleware.Lookup;
 import io.internetdata.middleware.Options;
-import io.internetdata.middleware.RequestView;
 import io.internetdata.middleware.Selectors;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeAll;
@@ -52,8 +51,8 @@ class InternetDataFilterTest {
                 Files.readString(Path.of("testdata", "testdata.json"))).get("middleware");
     }
 
-    private static final Selectors<HttpServletRequest> SELECTORS = new Selectors<>(
-            request -> new RequestView(request::getHeader, request::getRemoteAddr));
+    private static final Selectors<HttpServletRequest> SELECTORS =
+            new Selectors<>(InternetDataAutoConfiguration::requestView);
 
     private static Core<HttpServletRequest> coreServing(String body, String ip) {
         Options<HttpServletRequest> options = new Options<HttpServletRequest>()
@@ -167,6 +166,31 @@ class InternetDataFilterTest {
         forged.addHeader("X-Forwarded-For", PUBLIC_IP);
         run(explicit, forged);
         assertEquals(PUBLIC_IP, InternetDataFilter.lookup(forged).orElseThrow().ip().orElseThrow());
+    }
+
+    // A proxy that adds a line of its own rather than appending to the visitor's leaves two
+    // X-Forwarded-For lines, which are one list (RFC 9110 section 5.3): getHeader returns the first,
+    // the visitor's, so a forged line chose the address looked up. A MockHttpServletRequest carries
+    // two lines as a container does, and getHeader returns the first of them here too. 203.0.113.9 is
+    // a documentation address, a bogon, so the proxy's own entry is a public one beside it.
+    @Test
+    void aRepeatedXForwardedForIsOneListAndDepthOnePicksTheProxysEntry() throws Exception {
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Options<HttpServletRequest> options = new Options<HttpServletRequest>()
+                .client(StubClients.recording(FREE, "8.8.8.8", asked))
+                .ipSelector(new Selectors<>(InternetDataAutoConfiguration::requestView).forwardedFor(1));
+        InternetDataFilter filter = new InternetDataFilter(
+                new Core<>(options, SELECTORS.defaultSelector()), InternetDataFilter::refuse);
+
+        MockHttpServletRequest request = request();
+        request.addHeader("X-Forwarded-For", "6.6.6.6");
+        request.addHeader("X-Forwarded-For", "203.0.113.9, 8.8.8.8");
+        assertEquals("6.6.6.6", request.getHeader("X-Forwarded-For"), "the mock carries two lines");
+        assertEquals(2, java.util.Collections.list(request.getHeaders("X-Forwarded-For")).size());
+        run(filter, request);
+
+        assertEquals(List.of("/8.8.8.8"), asked, "the proxy's entry is the address looked up");
+        assertEquals("8.8.8.8", InternetDataFilter.lookup(request).orElseThrow().ip().orElseThrow());
     }
 
     @Test
