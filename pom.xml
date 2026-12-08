@@ -45,6 +45,7 @@
         <jackson.version>2.22.3</jackson.version>
         <caffeine.version>3.2.4</caffeine.version>
         <junit.version>5.14.4</junit.version>
+        <log4j.version>2.25.6</log4j.version>
     </properties>
 
     <dependencyManagement>
@@ -62,6 +63,13 @@
                 <version>${junit.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <!-- spring-boot-starter-test's logging brings log4j-api 2.24.3 (GHSA-qv9r-c865-cp47, fixed in
+                 2.25.5) into the test classpath; the starter's own dependencies never carry it. -->
+            <dependency>
+                <groupId>org.apache.logging.log4j</groupId>
+                <artifactId>log4j-api</artifactId>
+                <version>${log4j.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
