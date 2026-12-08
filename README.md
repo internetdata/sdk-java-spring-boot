@@ -73,6 +73,8 @@ block-condition:
 
 The list is OR: any one entry blocking is enough. Values are matched by equality, strings without regard to case. A list *value* means any-of. A map of `gte`/`gt`/`lte`/`lt` compares numbers, and every bound you give must hold, so two of them are a range. Members set to `false` or `null` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the context starts rather than silently blocking all your traffic.
 
+Quote country and region codes in YAML. YAML reads an unquoted `NO` (Norway) as `false`, so `country: [NO, SE]` does not say what it looks like: the starter refuses such a list when the context starts, and a lone `country: NO` too. Write `country: ["NO", "SE"]`.
+
 In Java, build conditions with `Bound.gte(5).andLt(100)` and define your own `Core` bean, so a typo in a bound is a compile error rather than a silently ignored key.
 
 Replace the refusal by defining your own `InternetDataFilter` bean; the auto-configuration backs off to it.

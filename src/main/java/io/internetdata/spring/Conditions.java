@@ -60,6 +60,7 @@ final class Conditions {
             for (Object entry : anyOf) {
                 out.add(value(entry));
             }
+            refuseMixedBooleans(out);
             return out;
         }
         if (raw instanceof String text) {
@@ -81,6 +82,19 @@ final class Conditions {
             return Boolean.FALSE;
         }
         return NUMBER.matcher(trimmed).matches() ? (Object) List.of(Double.valueOf(trimmed), text) : text;
+    }
+
+    // YAML 1.1 reads an unquoted NO as false, so `country: [NO, SE]` binds the list
+    // {false, SE}: Norway is dropped with no warning and nobody from there is ever blocked. No member
+    // the API serves is a boolean beside text, so a list holding both is that, never what was meant.
+    private static void refuseMixedBooleans(List<Object> anyOf) {
+        boolean flag = anyOf.stream().anyMatch(Boolean.class::isInstance);
+        boolean other = anyOf.stream().anyMatch(entry -> !(entry instanceof Boolean));
+        if (flag && other) {
+            throw new IllegalArgumentException("internetdata: block condition lists " + anyOf + ", a true or false"
+                    + " beside other values. YAML reads an unquoted NO (Norway) as false:"
+                    + " quote country and region codes, as in country: [\"NO\", \"SE\"]");
+        }
     }
 
     // No member the API serves is named by digits, so a map keyed 0 to n - 1 is a list the binder

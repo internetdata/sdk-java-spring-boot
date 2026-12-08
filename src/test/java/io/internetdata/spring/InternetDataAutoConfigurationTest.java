@@ -96,6 +96,24 @@ class InternetDataAutoConfigurationTest {
         }
     }
 
+    // YAML 1.1 reads an unquoted NO as false: the binder hands the list over as {false, SE}.
+    @Test
+    void anUnquotedNorwayInAYamlListFailsTheStartAndAQuotedOneBlocks() {
+        HttpServer server = serving(FREE);
+        try {
+            runner(server, "internetdata.block-condition[0].location.country[0]=false",
+                    "internetdata.block-condition[0].location.country[1]=SE").run(context -> {
+                assertNotNull(context.getStartupFailure(), "Norway read as false has to be refused, not dropped");
+                assertTrue(rootCause(context.getStartupFailure()).getMessage().contains("NO"));
+            });
+            runner(server, "internetdata.block-condition[0].location.country[0]=NO",
+                    "internetdata.block-condition[0].location.country[1]=AT").run(context ->
+                    assertEquals(403, statusThrough(context.getBean(InternetDataFilter.class))));
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test
     void aNetworkTypeFromYamlBlocks() {
         HttpServer server = serving(PAID);
