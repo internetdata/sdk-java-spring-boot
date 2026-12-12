@@ -101,6 +101,8 @@ internetdata:
   client-ip-header: CF-Connecting-IP
 ```
 
+That header is read from every connection, whatever your proxy settings, so name it only when your edge is the one way in: let only its published address ranges reach the app, or have your own proxy drop the header from every other connection. Otherwise a visitor who reaches the app directly picks the address that gets looked up.
+
 A callable cannot live in YAML, so anything more exotic, a chain depth or your own logic, means defining a `Function<HttpServletRequest, String>` bean named `internetdataIpSelector`. Every bean here is `@ConditionalOnMissingBean`, so yours replaces ours rather than colliding with it.
 
 A selector of your own that reads a header should read every line of it: a proxy that adds a line of its own leaves `X-Forwarded-For` twice, and `request.getHeader(name)` returns only the first, which the visitor may have written. `String.join(", ", Collections.list(request.getHeaders(name)))` reads them as the one list they are, in order.
