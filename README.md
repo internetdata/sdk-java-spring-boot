@@ -19,7 +19,7 @@ It looks up the visitor behind each request, where they are, which network they 
 
 Requires Java 17 or newer and Spring Boot 3 or 4.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails (below) until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and more, at the volume you need ([pricing](https://internetdata.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails (below) until the quota resets. A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and more, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```yaml
 # application.yml
@@ -58,9 +58,9 @@ A condition is written in the shape of a served answer, keyed by the same names 
 
 ```yaml
 block-condition:
-  - asn: { type: hosting }            # the network's type, on the Data plan
+  - asn: { type: hosting }            # the network's type, on a paid plan
   - is_anycast: true                  # anycast
-  - is_satellite: true                # satellite space, on the Data plan
+  - is_satellite: true                # satellite space, on a paid plan
   - is_hosting: true                  # traffic from servers, not people
   - is_cdn: true
   - is_vpn: true                      # anonymity
