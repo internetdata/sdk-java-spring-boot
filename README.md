@@ -127,7 +127,7 @@ If the address resolves to a private one, the filter says so once. That is expec
 
 The request is let through, and the reason is on `lookup.error()`. Our outage should not become yours, so a network failure, a rate limit or a rejected key all fail open. Set `fail-closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-A key past its organization's quota is a failed lookup too: the API refuses it with a `429`, which the client raises as `quota_exceeded`, so the request goes through with nothing attached, or is blocked under `fail-closed`. An answer whose `cap_reached` member is true (none is today) raises the same kind, and the starter logs it at error level, naming `quota_exceeded`, at most once a minute, so a spent quota is never silent.
+A key past its organization's quota is a failed lookup too: the API refuses it with a `429`, which the client raises as `quota_exceeded`, so the request goes through with nothing attached, or is blocked under `fail-closed`. An answer whose `cap_reached` member is true (none is today) raises the same kind, and the starter logs that one at error level, naming `quota_exceeded`, at most once a minute.
 
 ## Cost and latency
 
