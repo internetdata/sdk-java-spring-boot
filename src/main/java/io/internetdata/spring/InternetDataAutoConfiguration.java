@@ -83,39 +83,53 @@ public class InternetDataAutoConfiguration {
     static final class OnEnabled implements Condition {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
-            String enabled = context.getEnvironment().getProperty(PREFIX + ".enabled");
-            return enabled == null || enabled.isBlank() || enabled.equalsIgnoreCase("true");
+            Environment environment = context.getEnvironment();
+            String enabled = environment.getProperty(PREFIX + ".enabled");
+            return enabled == null || enabled.equalsIgnoreCase("true") || setsNothing(
+                    ConfigurationPropertySources.get(environment),
+                    ConfigurationPropertyName.of(PREFIX + ".enabled"), environment);
         }
     }
 
     // An empty property, as YAML reads `retries:` with nothing after it, is unset. Bound as written,
-    // an empty one stopped the context starting or left a base URL that no lookup could use.
+    // an empty one stopped the context starting or left a base URL that no lookup could use. Lists
+    // are left to the binder, which reads an empty one.
     @Bean
-    static ConfigurationPropertiesBindHandlerAdvisor internetdataEmptyProperties() {
+    static ConfigurationPropertiesBindHandlerAdvisor internetdataEmptyProperties(Environment environment) {
         return next -> new AbstractBindHandler(next) {
             @Override
             public <T> Bindable<T> onStart(
                     ConfigurationPropertyName name, Bindable<T> target, BindContext context) {
-                return isEmptySetting(name, context) ? null : super.onStart(name, target, context);
+                boolean unset = name.getNumberOfElements() == 2
+                        && ConfigurationPropertyName.of(PREFIX).isAncestorOf(name)
+                        && !Collection.class.isAssignableFrom(target.getType().resolve(Object.class))
+                        && setsNothing(context.getSources(), name, environment);
+                return unset ? null : super.onStart(name, target, context);
             }
         };
     }
 
-    private static boolean isEmptySetting(ConfigurationPropertyName name, BindContext context) {
-        if (name.getNumberOfElements() != 2 || !ConfigurationPropertyName.of(PREFIX).isAncestorOf(name)) {
-            return false;
-        }
-        for (ConfigurationPropertySource source : context.getSources()) {
+    // Whether every source that names a property leaves it empty. An empty one over a set value is
+    // left to Spring, so it never quietly trades that value for the default.
+    private static boolean setsNothing(Iterable<ConfigurationPropertySource> sources,
+            ConfigurationPropertyName name, Environment environment) {
+        boolean named = false;
+        for (ConfigurationPropertySource source : sources) {
             ConfigurationProperty property = source.getConfigurationProperty(name);
             if (property != null) {
-                return isBlank(property);
+                if (!isBlank(property, environment)) {
+                    return false;
+                }
+                named = true;
             }
         }
-        return false;
+        return named;
     }
 
-    private static boolean isBlank(ConfigurationProperty property) {
-        return property != null && property.getValue() instanceof String value && value.isBlank();
+    // Read with its placeholders resolved, as `${NAME:}` is empty where NAME is unset.
+    private static boolean isBlank(ConfigurationProperty property, Environment environment) {
+        return property != null && property.getValue() instanceof String value
+                && environment.resolvePlaceholders(value).isBlank();
     }
 
     // Spring's binder passes over a property it has no setter for, so a misspelled one did nothing
@@ -146,7 +160,8 @@ public class InternetDataAutoConfiguration {
             }
             listed.stream().filter(prefix::isAncestorOf).forEach(name -> {
                 String key = name.getElement(1, ConfigurationPropertyName.Form.DASHED).replace("-", "");
-                boolean empty = name.getNumberOfElements() == 2 && isBlank(source.getConfigurationProperty(name));
+                boolean empty = name.getNumberOfElements() == 2
+                        && isBlank(source.getConfigurationProperty(name), environment);
                 if (!read.containsKey(key) && !empty) {
                     String written = PREFIX + "." + name.getElement(1, ConfigurationPropertyName.Form.ORIGINAL);
                     String nearest = nearest(key, read);

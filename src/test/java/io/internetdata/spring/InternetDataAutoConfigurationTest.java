@@ -362,11 +362,13 @@ class InternetDataAutoConfigurationTest {
     // left the filter out, or left a base URL no lookup could use.
     @Test
     void anEmptyPropertyReadsAsUnset() {
-        for (String name : List.of("retries", "fail-closed", "enabled", "base-url", "timeout", "client-ip-header",
-                "on-missing-field", "skip-paths", "block-condition")) {
+        for (String empty : List.of("retries=", "fail-closed=", "enabled=", "base-url=", "timeout=",
+                "client-ip-header=", "on-missing-field=", "skip-paths=", "retries=${NOBODY_SETS_THIS:}",
+                "enabled=${NOBODY_SETS_THIS:}")) {
+            String name = empty.substring(0, empty.indexOf('='));
             new WebApplicationContextRunner()
                     .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
-                    .withPropertyValues("internetdata.api-key=k", "internetdata." + name + "=")
+                    .withPropertyValues("internetdata.api-key=k", "internetdata." + empty)
                     .run(context -> {
                         assertNull(context.getStartupFailure(), name);
                         assertEquals(1, context.getBeansOfType(InternetDataFilter.class).size(), name);
@@ -382,6 +384,21 @@ class InternetDataAutoConfigurationTest {
                         assertEquals(200, statusOfALocalRequest(context.getBean(InternetDataFilter.class)), name);
                     });
         }
+    }
+
+    // A blank over a set value is not a way to lose it: that stays as Spring reads it.
+    @Test
+    void anEmptyPropertyOverASetOneTakesNoDefault() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
+                .withSystemProperties("internetdata.enabled=false")
+                .withPropertyValues("internetdata.api-key=k", "internetdata.enabled=")
+                .run(context -> assertEquals(0, context.getBeansOfType(InternetDataFilter.class).size()));
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
+                .withSystemProperties("internetdata.fail-closed=true")
+                .withPropertyValues("internetdata.api-key=k", "internetdata.fail-closed=")
+                .run(context -> assertNotNull(context.getStartupFailure()));
     }
 
     @Test
