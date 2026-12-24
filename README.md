@@ -87,7 +87,7 @@ String signup(HttpServletRequest request) {
 }
 ```
 
-Quote country and region codes in YAML. YAML reads an unquoted `NO` (Norway) as `false`, so `country: [NO, SE]` does not say what it looks like: the starter refuses such a list when the context starts, and a lone `country: NO` too. Write `country: ["NO", "SE"]`.
+Quote country and region codes in YAML. YAML reads an unquoted `NO` (Norway) as `false`, so `country: [NO, SE]` does not say what it looks like: the starter refuses such a list when the context starts. A lone `country: NO` beside other members is dropped instead, so quote every code. Write `country: ["NO", "SE"]`.
 
 In Java, build conditions with `Bound.gte(5).andLt(100)` and define your own `Core` bean, so a typo in a bound is a compile error rather than a silently ignored key.
 
