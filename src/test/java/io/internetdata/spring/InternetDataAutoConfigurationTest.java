@@ -26,6 +26,7 @@ import java.util.logging.Logger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -355,6 +356,76 @@ class InternetDataAutoConfigurationTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    // YAML reads `retries:` with nothing after it as empty. Bound as written, it stopped the context,
+    // left the filter out, or left a base URL no lookup could use.
+    @Test
+    void anEmptyPropertyReadsAsUnset() {
+        for (String name : List.of("retries", "fail-closed", "enabled", "base-url", "timeout", "client-ip-header",
+                "on-missing-field", "skip-paths", "block-condition")) {
+            new WebApplicationContextRunner()
+                    .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
+                    .withPropertyValues("internetdata.api-key=k", "internetdata." + name + "=")
+                    .run(context -> {
+                        assertNull(context.getStartupFailure(), name);
+                        assertEquals(1, context.getBeansOfType(InternetDataFilter.class).size(), name);
+                        InternetDataProperties properties = context.getBean(InternetDataProperties.class);
+                        assertEquals(0, properties.getRetries(), name);
+                        assertFalse(properties.isFailClosed(), name);
+                        assertTrue(properties.isEnabled(), name);
+                        assertNull(properties.getBaseUrl(), name);
+                        assertNull(properties.getClientIpHeader(), name);
+                        assertNull(properties.getBlockCondition(), name);
+                        assertEquals(List.of(), properties.getSkipPaths(), name);
+                        // The mock's 127.0.0.1 is a bogon, answered with no request leaving the test.
+                        assertEquals(200, statusOfALocalRequest(context.getBean(InternetDataFilter.class)), name);
+                    });
+        }
+    }
+
+    @Test
+    void enabledFalseStillLeavesTheFilterOut() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
+                .withPropertyValues("internetdata.api-key=k", "internetdata.enabled=false")
+                .run(context -> assertEquals(0, context.getBeansOfType(InternetDataFilter.class).size()));
+    }
+
+    // The binder passes over what it has no setter for, so `block-conditon` blocked nobody in silence.
+    @Test
+    void aMisspelledPropertyIsWarnedAboutAtStartup() {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        Handler handler = capturing(warnings);
+        try {
+            new WebApplicationContextRunner()
+                    .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
+                    .withSystemProperties("internetdata.set-by-the-process=x")
+                    .withPropertyValues("internetdata.apiKey=k", "internetdata.failClosed=true",
+                            "internetdata.skip-paths[0]=/static/**", "internetdata.block-conditon[0].is_vpn=true",
+                            "internetdata.block-conditon[1].is_tor=true", "internetdata.allow-bot=true",
+                            "internetdata.retrys=")
+                    .run(context -> {
+                        assertNull(context.getStartupFailure(), "a stray property must not stop the app");
+                        assertEquals(2, warnings.size(), warnings.toString());
+                        String misspelled = warnings.stream().filter(w -> w.contains("block-conditon")).findFirst()
+                                .orElseThrow();
+                        assertTrue(misspelled.endsWith("Did you mean internetdata.block-condition?"), misspelled);
+                        String unknown = warnings.stream().filter(w -> w.contains("internetdata.allow-bot,")).findFirst()
+                                .orElseThrow();
+                        assertTrue(unknown.contains("block-condition, client-ip-header"), unknown);
+                    });
+        } finally {
+            Logger.getLogger("io.internetdata").removeHandler(handler);
+        }
+    }
+
+    private static int statusOfALocalRequest(InternetDataFilter filter) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
+        request.setRemoteAddr("127.0.0.1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response.getStatus();
     }
 
     // Answers every lookup and records the Authorization header each one carried, "none" for none.

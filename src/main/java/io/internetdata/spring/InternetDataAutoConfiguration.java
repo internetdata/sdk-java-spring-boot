@@ -6,18 +6,40 @@ import io.internetdata.middleware.RequestView;
 import io.internetdata.middleware.Selectors;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesBindHandlerAdvisor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.AbstractBindHandler;
+import org.springframework.boot.context.properties.bind.BindContext;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.source.ConfigurationProperty;
+import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.context.properties.source.IterableConfigurationPropertySource;
+import org.springframework.boot.context.properties.source.UnboundElementsSourceFilter;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.util.AntPathMatcher;
 
+import java.beans.PropertyDescriptor;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 
 /**
@@ -29,11 +51,11 @@ import java.util.function.Function;
  */
 @AutoConfiguration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnProperty(prefix = "internetdata", name = "enabled", havingValue = "true",
-        matchIfMissing = true)
+@Conditional(InternetDataAutoConfiguration.OnEnabled.class)
 @EnableConfigurationProperties(InternetDataProperties.class)
 public class InternetDataAutoConfiguration {
     private static final System.Logger LOG = System.getLogger("io.internetdata");
+    private static final String PREFIX = "internetdata";
 
     private static final Selectors<HttpServletRequest> SELECTORS =
             new Selectors<>(InternetDataAutoConfiguration::requestView);
@@ -54,6 +76,121 @@ public class InternetDataAutoConfiguration {
         }
         List<String> values = Collections.list(lines);
         return values.isEmpty() ? null : String.join(", ", values);
+    }
+
+    // On unless internetdata.enabled says otherwise than true. An empty value, as YAML reads
+    // `enabled:`, is unset.
+    static final class OnEnabled implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            String enabled = context.getEnvironment().getProperty(PREFIX + ".enabled");
+            return enabled == null || enabled.isBlank() || enabled.equalsIgnoreCase("true");
+        }
+    }
+
+    // An empty property, as YAML reads `retries:` with nothing after it, is unset. Bound as written,
+    // an empty one stopped the context starting or left a base URL that no lookup could use.
+    @Bean
+    static ConfigurationPropertiesBindHandlerAdvisor internetdataEmptyProperties() {
+        return next -> new AbstractBindHandler(next) {
+            @Override
+            public <T> Bindable<T> onStart(
+                    ConfigurationPropertyName name, Bindable<T> target, BindContext context) {
+                return isEmptySetting(name, context) ? null : super.onStart(name, target, context);
+            }
+        };
+    }
+
+    private static boolean isEmptySetting(ConfigurationPropertyName name, BindContext context) {
+        if (name.getNumberOfElements() != 2 || !ConfigurationPropertyName.of(PREFIX).isAncestorOf(name)) {
+            return false;
+        }
+        for (ConfigurationPropertySource source : context.getSources()) {
+            ConfigurationProperty property = source.getConfigurationProperty(name);
+            if (property != null) {
+                return isBlank(property);
+            }
+        }
+        return false;
+    }
+
+    private static boolean isBlank(ConfigurationProperty property) {
+        return property != null && property.getValue() instanceof String value && value.isBlank();
+    }
+
+    // Spring's binder passes over a property it has no setter for, so a misspelled one did nothing
+    // without a word. A warning rather than a failed start, which a stray property should not cost.
+    @Bean
+    SmartInitializingSingleton internetdataUnreadProperties(Environment environment) {
+        return () -> unreadProperties(environment).forEach(message -> LOG.log(System.Logger.Level.WARNING, message));
+    }
+
+    // One message for each name under internetdata that the application's configuration sets and the
+    // starter does not read. Environment variables and system properties are left out, as Spring's
+    // own strict binding leaves them out: a process carries ones that were never meant for this.
+    static Collection<String> unreadProperties(Environment environment) {
+        // Each property by its name with no dashes, which is how the binder matches one.
+        Map<String, String> read = new TreeMap<>();
+        for (PropertyDescriptor property : BeanUtils.getPropertyDescriptors(InternetDataProperties.class)) {
+            if (property.getWriteMethod() != null) {
+                String dashed = property.getName().replaceAll("([A-Z])", "-$1").toLowerCase(Locale.ROOT);
+                read.put(dashed.replace("-", ""), dashed);
+            }
+        }
+        ConfigurationPropertyName prefix = ConfigurationPropertyName.of(PREFIX);
+        UnboundElementsSourceFilter fromTheApplication = new UnboundElementsSourceFilter();
+        Map<String, String> unread = new LinkedHashMap<>();
+        for (ConfigurationPropertySource source : ConfigurationPropertySources.get(environment)) {
+            if (!(source instanceof IterableConfigurationPropertySource listed) || !fromTheApplication.apply(source)) {
+                continue;
+            }
+            listed.stream().filter(prefix::isAncestorOf).forEach(name -> {
+                String key = name.getElement(1, ConfigurationPropertyName.Form.DASHED).replace("-", "");
+                boolean empty = name.getNumberOfElements() == 2 && isBlank(source.getConfigurationProperty(name));
+                if (!read.containsKey(key) && !empty) {
+                    String written = PREFIX + "." + name.getElement(1, ConfigurationPropertyName.Form.ORIGINAL);
+                    String nearest = nearest(key, read);
+                    unread.put(written, "internetdata: the starter reads no property " + written + ", so it changes "
+                            + "nothing. " + (nearest != null
+                                    ? "Did you mean " + PREFIX + "." + nearest + "?"
+                                    : "Under " + PREFIX + " it reads " + String.join(", ", read.values()) + "."));
+                }
+            });
+        }
+        return unread.values();
+    }
+
+    // The property a misspelled name is at most two edits from, or null.
+    private static String nearest(String key, Map<String, String> read) {
+        String nearest = null;
+        int closest = 3;
+        for (Map.Entry<String, String> property : read.entrySet()) {
+            int edits = edits(key, property.getKey());
+            if (edits < closest) {
+                closest = edits;
+                nearest = property.getValue();
+            }
+        }
+        return nearest;
+    }
+
+    // Levenshtein's distance: the letters added, dropped or changed to turn one name into the other.
+    private static int edits(String from, String to) {
+        int[] row = new int[to.length() + 1];
+        for (int j = 0; j <= to.length(); j++) {
+            row[j] = j;
+        }
+        for (int i = 1; i <= from.length(); i++) {
+            int diagonal = row[0];
+            row[0] = i;
+            for (int j = 1; j <= to.length(); j++) {
+                int above = row[j];
+                int changed = diagonal + (from.charAt(i - 1) == to.charAt(j - 1) ? 0 : 1);
+                row[j] = Math.min(changed, Math.min(above, row[j - 1]) + 1);
+                diagonal = above;
+            }
+        }
+        return row[to.length()];
     }
 
     /**
