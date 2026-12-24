@@ -4,6 +4,10 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ## Unreleased
 
+### Features
+
+- Warn of a misspelled property, and read an empty one as unset ([`b4a7101`](https://github.com/internetdata/sdk-java-spring-boot/commit/b4a710120db6dde3909daa533794dde73e809624))
+
 ### Fixes
 
 - Read a repeated X-Forwarded-For as one list ([`802636e`](https://github.com/internetdata/sdk-java-spring-boot/commit/802636ea2115475337b2235b0c7840d62b8b1873))
