@@ -60,20 +60,32 @@ A condition is written in the shape of a served answer, keyed by the same names 
 
 ```yaml
 block-condition:
-  - asn: { type: hosting }            # the network's type, on a paid plan
+  - asn: { type: education }          # the network's type, on a paid plan
   - is_anycast: true                  # anycast
   - is_satellite: true                # satellite space, on a paid plan
-  - is_hosting: true                  # traffic from servers, not people
   - is_cdn: true
-  - is_vpn: true                      # anonymity
+  - is_vpn: true                      # anonymity: VPN and Tor
   - is_tor: true
   - is_vpn: true
     vpn: { provider: nordvpn }        # one provider
-  - is_resproxy: true
-    resproxy: { hits: { gte: 5 } }    # a numeric threshold
+  - is_dcproxy: true
+    dcproxy: { hits: { gte: 5 } }     # a numeric threshold
 ```
 
 The list is OR: any one entry blocking is enough. Values are matched by equality, strings without regard to case. A list *value* means any-of. A map of `gte`/`gt`/`lte`/`lt` compares numbers, and every bound you give must hold, so two of them are a range. Members set to `false` or `null` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the context starts rather than silently blocking all your traffic.
+
+A rule on residential proxies or on hosting also refuses people on iCloud Private Relay, Apple's service for iPhone and Mac users, because its addresses are often seen as both. To act on either and still let those people in, decide in your own code and ask `isRelay()` first:
+
+```java
+@PostMapping("/signup")
+String signup(HttpServletRequest request) {
+    boolean review = InternetDataFilter.lookup(request)
+            .flatMap(Lookup::result)
+            .map(r -> !r.isRelay() && (r.isResproxy().orElse(false) || r.isHosting().orElse(false)))
+            .orElse(false);
+    return review ? "signup-review" : "signup";
+}
+```
 
 Quote country and region codes in YAML. YAML reads an unquoted `NO` (Norway) as `false`, so `country: [NO, SE]` does not say what it looks like: the starter refuses such a list when the context starts, and a lone `country: NO` too. Write `country: ["NO", "SE"]`.
 
