@@ -127,9 +127,9 @@ public class InternetDataAutoConfiguration {
     }
 
     /**
-     * Registered high, so a blocked request is refused before the dispatcher does any work, but
-     * below Spring Security's own chain (which is {@code HIGHEST_PRECEDENCE + 50} by default) so
-     * authentication still answers on its own terms first.
+     * Registered high, so a blocked request is refused before the dispatcher does any work. That is
+     * also ahead of Spring Security's filter chain: a blocked visitor gets this filter's 403 before
+     * Security sees the request, and a request Security goes on to refuse has been looked up.
      */
     @Bean
     @ConditionalOnMissingBean(name = "internetdataFilterRegistration")

@@ -47,6 +47,8 @@ By default nothing is blocked. Every request gets an answer and your own code de
 
 Set a `block-condition` and a matching request is answered with `403` and never reaches your controllers.
 
+The filter runs before Spring Security's filter chain: a blocked visitor gets its `403` before Security sees the request, and a request that Security goes on to refuse has been looked up.
+
 ```yaml
 internetdata:
   api-key: ${INTERNETDATA_API_KEY}
