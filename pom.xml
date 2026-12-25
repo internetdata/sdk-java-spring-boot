@@ -42,7 +42,7 @@
         <internetdata.version>4.0.0</internetdata.version>
         <spring.boot.version>3.5.7</spring.boot.version>
         <spring.version>6.2.12</spring.version>
-        <jackson.version>2.22.3</jackson.version>
+        <jackson.version>2.23.1</jackson.version>
         <caffeine.version>3.2.4</caffeine.version>
         <junit.version>5.14.4</junit.version>
         <log4j.version>2.25.6</log4j.version>
