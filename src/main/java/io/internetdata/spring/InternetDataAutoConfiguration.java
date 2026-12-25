@@ -4,9 +4,11 @@ import io.internetdata.middleware.Core;
 import io.internetdata.middleware.Options;
 import io.internetdata.middleware.RequestView;
 import io.internetdata.middleware.Selectors;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -139,6 +141,26 @@ public class InternetDataAutoConfiguration {
     @Bean
     SmartInitializingSingleton internetdataUnreadProperties(Environment environment) {
         return () -> unreadProperties(environment).forEach(message -> LOG.log(System.Logger.Level.WARNING, message));
+    }
+
+    // A pattern written with the context path skips nothing, which only the quota used would show.
+    @Bean
+    SmartInitializingSingleton internetdataContextPathPatterns(
+            InternetDataProperties properties, ObjectProvider<ServletContext> servletContext) {
+        return () -> servletContext.ifAvailable(context -> {
+            String contextPath = context.getContextPath();
+            if (contextPath == null || contextPath.isEmpty()) {
+                return;
+            }
+            for (String pattern : properties.getSkipPaths()) {
+                if (pattern.startsWith(contextPath + "/")) {
+                    LOG.log(System.Logger.Level.WARNING, "internetdata: skip-paths holds " + pattern + ", which "
+                            + "starts with the context path " + contextPath + ". A pattern is matched against the "
+                            + "path without it, so to skip what is under " + pattern + " write "
+                            + pattern.substring(contextPath.length()) + ".");
+                }
+            }
+        });
     }
 
     // One message for each name under internetdata that the application's configuration sets and the
