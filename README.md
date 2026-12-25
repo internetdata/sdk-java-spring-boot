@@ -29,6 +29,8 @@ internetdata:
 
 If `INTERNETDATA_API_KEY` is unset, Spring leaves `${INTERNETDATA_API_KEY}` as written. The starter does not send that text as a key, and a warning at startup names the variable.
 
+A property under `internetdata` that the starter does not read is named in a warning at startup, and an empty one reads as unset.
+
 The filter auto-configures itself. Read the answer anywhere downstream:
 
 ```java
