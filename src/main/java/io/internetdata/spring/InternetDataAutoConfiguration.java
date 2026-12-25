@@ -259,23 +259,36 @@ public class InternetDataAutoConfiguration {
      * The path a skip pattern is matched against: the one the container routed the request by,
      * decoded and normalized, without path parameters or the context path.
      *
-     * <p>Null, which no pattern matches, where the URI as sent holds a {@code .} or {@code ..}
-     * segment, an encoded slash or a backslash. Spring MVC routes by the URI as sent and the
-     * container by what it resolves to, so {@code /signup/../static/x} is served by a
+     * <p>Null, which no pattern matches, where the URI as sent holds a {@code .}, {@code ..} or empty
+     * segment, an encoded slash, a backslash or a broken percent-escape. Spring MVC routes by the URI
+     * as sent and the container by what it resolves to, so {@code /signup/../static/x} is served by a
      * {@code /signup/**} handler under a path that reads as static.
      */
     static String routedPath(HttpServletRequest request) {
-        for (String segment : request.getRequestURI().split("/")) {
-            int parameters = segment.indexOf(';');
-            String name = StringUtils.uriDecode(
-                    parameters < 0 ? segment : segment.substring(0, parameters), StandardCharsets.UTF_8);
-            if (name.equals(".") || name.equals("..") || name.contains("/") || name.contains("\\")
-                    || name.toLowerCase(Locale.ROOT).contains("%2f")) {
+        String[] segments = request.getRequestURI().split("/", -1);
+        for (int i = 0; i < segments.length; i++) {
+            // Empty before the leading slash and after a trailing one, and a doubled slash elsewhere.
+            if (isAmbiguous(segments[i], i == 0 || i == segments.length - 1)) {
                 return null;
             }
         }
         String rest = request.getPathInfo();
         return rest == null ? request.getServletPath() : request.getServletPath() + rest;
+    }
+
+    // Whether a segment of the URI as sent lets the path be read as another one.
+    private static boolean isAmbiguous(String segment, boolean atAnEnd) {
+        int parameters = segment.indexOf(';');
+        String name;
+        try {
+            name = StringUtils.uriDecode(
+                    parameters < 0 ? segment : segment.substring(0, parameters), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            // A server refuses one in the request line, but a forwarded prefix can carry it here.
+            return true;
+        }
+        return name.isEmpty() && !atAnEnd || name.equals(".") || name.equals("..") || name.contains("/")
+                || name.contains("\\") || name.toLowerCase(Locale.ROOT).contains("%2f");
     }
 
     /**

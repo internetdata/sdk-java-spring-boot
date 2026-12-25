@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 class SkipPathsTest {
     private static final String PUBLIC_IP = "146.70.116.130";
-    private static final Pattern ANSWER = Pattern.compile("(signup|static) (looked-up|skipped)");
+    private static final Pattern ANSWER = Pattern.compile("(signup|static|other) (looked-up|skipped)");
 
     private static String answer(String name, HttpServletRequest request) {
         return name + (InternetDataFilter.lookup(request).isPresent() ? " looked-up" : " skipped");
@@ -83,6 +83,11 @@ class SkipPathsTest {
         String files(HttpServletRequest request) {
             return answer("static", request);
         }
+
+        @RequestMapping("/**")
+        String other(HttpServletRequest request) {
+            return answer("other", request);
+        }
     }
 
     @SpringBootConfiguration
@@ -101,14 +106,16 @@ class SkipPathsTest {
                 "/static/%2E./signup", "/static;x/../signup", "//signup", "/signup;x=1", "/%73ignup")) {
             expected.put(path, "signup looked-up");
         }
-        expected.put("/static/./x", "static looked-up");
+        for (String path : List.of("/static/./x", "//static/x", "/static//x")) {
+            expected.put(path, "static looked-up");
+        }
         assertAnswers(Servlets.class, expected, "/static/**");
     }
 
     @Test
     void theSkippedPathHoweverItIsSpelledIsSkipped() throws IOException {
         Map<String, String> expected = new LinkedHashMap<>();
-        for (String path : List.of("/static/x", "//static/x", "/%73tatic/x", "/static;v=1/x", "/static/x;jsessionid=1",
+        for (String path : List.of("/static/x", "/static/x/", "/%73tatic/x", "/static;v=1/x", "/static/x;jsessionid=1",
                 "/static/my%20file?v=../2")) {
             expected.put(path, "static skipped");
         }
@@ -123,6 +130,8 @@ class SkipPathsTest {
         for (String path : List.of("/signup/../static/x", "/signup/..;/static/x", "/signup/%2e%2e/static/x")) {
             expected.put(path, "signup looked-up");
         }
+        // No handler under /static takes a doubled slash, so the catch-all answers it.
+        expected.put("//static/x", "other looked-up");
         expected.put("/static/x", "static skipped");
         assertAnswers(Mvc.class, expected, "/static/**");
     }
@@ -149,6 +158,12 @@ class SkipPathsTest {
     void aForwardedPrefixCannotEarnASkip() throws IOException {
         assertAnswers(Servlets.class, Map.of("/signup", "signup looked-up"), "/static/**",
                 "--server.forward-headers-strategy=framework", "X-Forwarded-Prefix: /static");
+    }
+
+    @Test
+    void aForwardedPrefixWithABrokenEscapeIsLookedUp() throws IOException {
+        assertAnswers(Servlets.class, Map.of("/signup", "signup looked-up"), "/static/**",
+                "--server.forward-headers-strategy=framework", "X-Forwarded-Prefix: /%zz");
     }
 
     // A server with default settings refuses these before any filter, and one configured to take
