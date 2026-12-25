@@ -142,7 +142,7 @@ internetdata:
   skip-paths: ["/actuator/**", "/static/**"]
 ```
 
-A pattern is matched against the path inside your application as the server routed it: decoded, normalized, without path parameters such as `;jsessionid=1`, and without the context path, so under `server.servlet.context-path: /app`, `/static/**` covers `/app/static/site.css`. A request whose URL holds a `.` or `..` segment, a doubled slash, an encoded slash or a backslash is never skipped. A pattern that starts with the context path is warned about at startup.
+A pattern is matched against the path the visitor asked for: decoded, and without path parameters such as `;jsessionid=1`. Under a context path it may name it or leave it out: with `server.servlet.context-path: /app`, both `/static/**` and `/app/static/**` cover `/app/static/site.css`. A request whose URL holds a `.` or `..` segment, a doubled slash, an encoded slash or a backslash is never skipped.
 
 Beyond a few million distinct visitors a day, stop calling the API per request: look addresses up locally in [our databases](https://internetdata.io/databases?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java-spring-boot) instead.
 

@@ -49,8 +49,8 @@ public class InternetDataProperties {
     private String clientIpHeader;
 
     /**
-     * Paths the filter never runs for, as Ant patterns, matched against the path inside the
-     * application: decoded and normalized, without path parameters or the context path.
+     * Paths the filter never runs for, as Ant patterns, matched against the path the request asks
+     * for: decoded, without path parameters, and with or without the context path.
      */
     private List<String> skipPaths = List.of();
 

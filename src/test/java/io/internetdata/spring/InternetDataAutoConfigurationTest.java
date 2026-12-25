@@ -10,8 +10,6 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockServletContext;
-import org.springframework.web.context.ConfigurableWebApplicationContext;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -434,29 +432,6 @@ class InternetDataAutoConfigurationTest {
                         String unknown = warnings.stream().filter(w -> w.contains("internetdata.allow-bot,")).findFirst()
                                 .orElseThrow();
                         assertTrue(unknown.contains("block-condition, client-ip-header"), unknown);
-                    });
-        } finally {
-            Logger.getLogger("io.internetdata").removeHandler(handler);
-        }
-    }
-
-    // The pattern that matched the request URI, context path and all, matches nothing now.
-    @Test
-    void aSkipPatternStartingWithTheContextPathIsWarnedAboutAtStartup() {
-        List<String> warnings = new CopyOnWriteArrayList<>();
-        Handler handler = capturing(warnings);
-        try {
-            new WebApplicationContextRunner()
-                    .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))
-                    .withInitializer(context -> ((MockServletContext) ((ConfigurableWebApplicationContext) context)
-                            .getServletContext()).setContextPath("/app"))
-                    .withPropertyValues("internetdata.api-key=k",
-                            "internetdata.skip-paths=/app/static/**,/actuator/**,/apple/**")
-                    .run(context -> {
-                        assertNull(context.getStartupFailure());
-                        assertEquals(1, warnings.size(), warnings.toString());
-                        assertTrue(warnings.get(0).contains("/app/static/**"), warnings.get(0));
-                        assertTrue(warnings.get(0).endsWith("write /static/**."), warnings.get(0));
                     });
         } finally {
             Logger.getLogger("io.internetdata").removeHandler(handler);

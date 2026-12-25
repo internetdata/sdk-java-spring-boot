@@ -4,11 +4,9 @@ import io.internetdata.middleware.Core;
 import io.internetdata.middleware.Options;
 import io.internetdata.middleware.RequestView;
 import io.internetdata.middleware.Selectors;
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -143,26 +141,6 @@ public class InternetDataAutoConfiguration {
         return () -> unreadProperties(environment).forEach(message -> LOG.log(System.Logger.Level.WARNING, message));
     }
 
-    // A pattern written with the context path skips nothing, which only the quota used would show.
-    @Bean
-    SmartInitializingSingleton internetdataContextPathPatterns(
-            InternetDataProperties properties, ObjectProvider<ServletContext> servletContext) {
-        return () -> servletContext.ifAvailable(context -> {
-            String contextPath = context.getContextPath();
-            if (contextPath == null || contextPath.isEmpty()) {
-                return;
-            }
-            for (String pattern : properties.getSkipPaths()) {
-                if (pattern.startsWith(contextPath + "/")) {
-                    LOG.log(System.Logger.Level.WARNING, "internetdata: skip-paths holds " + pattern + ", which "
-                            + "starts with the context path " + contextPath + ". A pattern is matched against the "
-                            + "path without it, so to skip what is under " + pattern + " write "
-                            + pattern.substring(contextPath.length()) + ".");
-                }
-            }
-        });
-    }
-
     // One message for each name under internetdata that the application's configuration sets and the
     // starter does not read. Environment variables and system properties are left out, as Spring's
     // own strict binding leaves them out: a process carries ones that were never meant for this.
@@ -270,47 +248,65 @@ public class InternetDataAutoConfiguration {
         if (!skip.isEmpty()) {
             AntPathMatcher matcher = new AntPathMatcher();
             options.skip(request -> {
-                String path = routedPath(request);
-                return path != null && skip.stream().anyMatch(pattern -> matcher.match(pattern, path));
+                String path = pathInside(request);
+                if (path == null) {
+                    return false;
+                }
+                // 3.0.0 matched the URI with the context path in it, so a pattern may still name it. The
+                // application's own, never the request's, which X-Forwarded-Prefix can set to a skipped path.
+                String whole = request.getServletContext().getContextPath() + path;
+                return skip.stream()
+                        .anyMatch(pattern -> matcher.match(pattern, path) || matcher.match(pattern, whole));
             });
         }
         return new Core<>(options, SELECTORS.defaultSelector());
     }
 
     /**
-     * The path a skip pattern is matched against: the one the container routed the request by,
-     * decoded and normalized, without path parameters or the context path.
+     * The path a skip pattern is matched against: the one the request asks for inside the application,
+     * decoded, without path parameters or the context path.
      *
      * <p>Null, which no pattern matches, where the URI as sent holds a {@code .}, {@code ..} or empty
      * segment, an encoded slash, a backslash or a broken percent-escape. Spring MVC routes by the URI
      * as sent and the container by what it resolves to, so {@code /signup/../static/x} is served by a
-     * {@code /signup/**} handler under a path that reads as static.
+     * {@code /signup/**} handler under a path that reads as static. The container's own servlet path is
+     * no answer either: it names a directory's welcome file, which the visitor did not ask for.
      */
-    static String routedPath(HttpServletRequest request) {
-        String[] segments = request.getRequestURI().split("/", -1);
+    static String pathInside(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String context = request.getContextPath();
+        if (!uri.startsWith(context)) {
+            return null;
+        }
+        String[] segments = uri.substring(context.length()).split("/", -1);
+        StringBuilder path = new StringBuilder();
         for (int i = 0; i < segments.length; i++) {
+            String name = decoded(segments[i]);
             // Empty before the leading slash and after a trailing one, and a doubled slash elsewhere.
-            if (isAmbiguous(segments[i], i == 0 || i == segments.length - 1)) {
+            boolean atAnEnd = i == 0 || i == segments.length - 1;
+            if (name == null || name.isEmpty() && !atAnEnd || isAmbiguous(name)) {
                 return null;
             }
+            path.append(i == 0 ? "" : "/").append(name);
         }
-        String rest = request.getPathInfo();
-        return rest == null ? request.getServletPath() : request.getServletPath() + rest;
+        return path.toString();
     }
 
-    // Whether a segment of the URI as sent lets the path be read as another one.
-    private static boolean isAmbiguous(String segment, boolean atAnEnd) {
+    // A segment as the server reads it, without its path parameters, or null for a broken escape.
+    private static String decoded(String segment) {
         int parameters = segment.indexOf(';');
-        String name;
         try {
-            name = StringUtils.uriDecode(
+            return StringUtils.uriDecode(
                     parameters < 0 ? segment : segment.substring(0, parameters), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
-            // A server refuses one in the request line, but a forwarded prefix can carry it here.
-            return true;
+            return null;
         }
-        return name.isEmpty() && !atAnEnd || name.equals(".") || name.equals("..") || name.contains("/")
-                || name.contains("\\") || name.toLowerCase(Locale.ROOT).contains("%2f");
+    }
+
+    // Whether a decoded segment lets the path be read as another one.
+    private static boolean isAmbiguous(String name) {
+        return name.equals(".") || name.equals("..") || name.contains("/") || name.contains("\\")
+                || name.toLowerCase(Locale.ROOT).contains("%2f");
     }
 
     /**

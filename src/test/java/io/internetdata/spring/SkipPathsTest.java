@@ -144,20 +144,32 @@ class SkipPathsTest {
     }
 
     @Test
-    void aPatternLeavesOutTheContextPath() throws IOException {
+    void aPatternMayNameTheContextPathOrLeaveItOut() throws IOException {
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("/app/static/x", "static skipped");
         expected.put("/app/signup", "signup looked-up");
         expected.put("/app/static/../signup", "signup looked-up");
-        assertAnswers(Servlets.class, expected, "/static/**", "--server.servlet.context-path=/app");
+        for (String pattern : List.of("/static/**", "/app/static/**", "/*/static/**")) {
+            assertAnswers(Servlets.class, expected, pattern, "--server.servlet.context-path=/app");
+        }
+    }
+
+    // The container answers a directory's URL under the servlet path of its welcome file.
+    @Test
+    void aWelcomeFileCannotEarnASkip() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
+        request.setServletPath("/index.html");
+        assertEquals("/", InternetDataAutoConfiguration.pathInside(request));
     }
 
     // Under Spring's own forwarded-header handling the request URI starts with whatever
     // X-Forwarded-Prefix says, which a visitor can write.
     @Test
     void aForwardedPrefixCannotEarnASkip() throws IOException {
-        assertAnswers(Servlets.class, Map.of("/signup", "signup looked-up"), "/static/**",
-                "--server.forward-headers-strategy=framework", "X-Forwarded-Prefix: /static");
+        for (Class<?> app : List.of(Servlets.class, Mvc.class)) {
+            assertAnswers(app, Map.of("/signup", "signup looked-up"), "/static/**",
+                    "--server.forward-headers-strategy=framework", "X-Forwarded-Prefix: /static");
+        }
     }
 
     @Test
@@ -174,7 +186,7 @@ class SkipPathsTest {
                 "/static/..%5csignup", "/static/..\\signup")) {
             MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
             request.setServletPath("/static/x");
-            assertNull(InternetDataAutoConfiguration.routedPath(request), uri);
+            assertNull(InternetDataAutoConfiguration.pathInside(request), uri);
         }
     }
 
