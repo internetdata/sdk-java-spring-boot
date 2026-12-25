@@ -153,6 +153,7 @@ class InternetDataAutoConfigurationTest {
                 InternetDataFilter filter = context.getBean(InternetDataFilter.class);
                 for (String path : List.of("/static/app.css", "/")) {
                     MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+                    request.setServletPath(path);
                     request.setRemoteAddr("127.0.0.1");
                     request.addHeader("X-Real-IP", PUBLIC_IP);
                     filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());

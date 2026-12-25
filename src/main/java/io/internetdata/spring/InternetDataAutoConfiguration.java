@@ -30,8 +30,10 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.util.AntPathMatcher;
+import org.springframework.util.StringUtils;
 
 import java.beans.PropertyDescriptor;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -245,10 +247,35 @@ public class InternetDataAutoConfiguration {
         List<String> skip = properties.getSkipPaths();
         if (!skip.isEmpty()) {
             AntPathMatcher matcher = new AntPathMatcher();
-            options.skip(request -> skip.stream()
-                    .anyMatch(pattern -> matcher.match(pattern, request.getRequestURI())));
+            options.skip(request -> {
+                String path = routedPath(request);
+                return path != null && skip.stream().anyMatch(pattern -> matcher.match(pattern, path));
+            });
         }
         return new Core<>(options, SELECTORS.defaultSelector());
+    }
+
+    /**
+     * The path a skip pattern is matched against: the one the container routed the request by,
+     * decoded and normalized, without path parameters or the context path.
+     *
+     * <p>Null, which no pattern matches, where the URI as sent holds a {@code .} or {@code ..}
+     * segment, an encoded slash or a backslash. Spring MVC routes by the URI as sent and the
+     * container by what it resolves to, so {@code /signup/../static/x} is served by a
+     * {@code /signup/**} handler under a path that reads as static.
+     */
+    static String routedPath(HttpServletRequest request) {
+        for (String segment : request.getRequestURI().split("/")) {
+            int parameters = segment.indexOf(';');
+            String name = StringUtils.uriDecode(
+                    parameters < 0 ? segment : segment.substring(0, parameters), StandardCharsets.UTF_8);
+            if (name.equals(".") || name.equals("..") || name.contains("/") || name.contains("\\")
+                    || name.toLowerCase(Locale.ROOT).contains("%2f")) {
+                return null;
+            }
+        }
+        String rest = request.getPathInfo();
+        return rest == null ? request.getServletPath() : request.getServletPath() + rest;
     }
 
     /**
