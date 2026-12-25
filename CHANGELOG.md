@@ -7,6 +7,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 ### Features
 
 - Warn of a misspelled property, and read an empty one as unset ([`b4a7101`](https://github.com/internetdata/sdk-java-spring-boot/commit/b4a710120db6dde3909daa533794dde73e809624))
+- Warn of a skip-paths pattern that still starts with the context path ([`4c4802c`](https://github.com/internetdata/sdk-java-spring-boot/commit/4c4802c0c8dc1f61d3647d6170149e035ee1c624))
 
 ### Fixes
 
