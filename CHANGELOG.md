@@ -12,6 +12,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 - Read a repeated X-Forwarded-For as one list ([`802636e`](https://github.com/internetdata/sdk-java-spring-boot/commit/802636ea2115475337b2235b0c7840d62b8b1873))
 - Conditions: a list mixing true or false with text is refused at start, and the README says to quote country codes ([`d738276`](https://github.com/internetdata/sdk-java-spring-boot/commit/d7382764446e6f4960d0bba313e97915c4972a76))
+- skip-paths matches the path the server routed on, and a pattern no longer includes the context path ([`a929dfc`](https://github.com/internetdata/sdk-java-spring-boot/commit/a929dfcfceb262dc783895260c06544a3501d368))
 
 ## 3.0.0 - 2026-12-01
 
