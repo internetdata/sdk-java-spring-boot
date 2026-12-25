@@ -7,13 +7,13 @@ What each release changed for you, newest first. Each line is a commit's summary
 ### Features
 
 - Warn of a misspelled property, and read an empty one as unset ([`b4a7101`](https://github.com/internetdata/sdk-java-spring-boot/commit/b4a710120db6dde3909daa533794dde73e809624))
-- Warn of a skip-paths pattern that still starts with the context path ([`4c4802c`](https://github.com/internetdata/sdk-java-spring-boot/commit/4c4802c0c8dc1f61d3647d6170149e035ee1c624))
 
 ### Fixes
 
 - Read a repeated X-Forwarded-For as one list ([`802636e`](https://github.com/internetdata/sdk-java-spring-boot/commit/802636ea2115475337b2235b0c7840d62b8b1873))
 - Conditions: a list mixing true or false with text is refused at start, and the README says to quote country codes ([`d738276`](https://github.com/internetdata/sdk-java-spring-boot/commit/d7382764446e6f4960d0bba313e97915c4972a76))
-- skip-paths matches the path the server routed on, and a pattern no longer includes the context path ([`a929dfc`](https://github.com/internetdata/sdk-java-spring-boot/commit/a929dfcfceb262dc783895260c06544a3501d368))
+- skip-paths no longer skips a request whose path only reads like a skipped one, such as `/static/../signup` or `/signup;x.css` ([`a929dfc`](https://github.com/internetdata/sdk-java-spring-boot/commit/a929dfcfceb262dc783895260c06544a3501d368))
+- skip-paths: a pattern may name the context path or leave it out ([`c3ffb1f`](https://github.com/internetdata/sdk-java-spring-boot/commit/c3ffb1fc524951951ea5700d0a73f7ee397c182d))
 
 ## 3.0.0 - 2026-12-01
 
