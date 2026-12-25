@@ -2,7 +2,7 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
-## Unreleased
+## 3.1.0 - 2026-12-25
 
 ### Features
 
