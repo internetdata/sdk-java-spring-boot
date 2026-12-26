@@ -136,9 +136,45 @@ public class InternetDataAutoConfiguration {
 
     // Spring's binder passes over a property it has no setter for, so a misspelled one did nothing
     // without a word. A warning rather than a failed start, which a stray property should not cost.
+    // A block condition nothing reads is the exception: the app would start blocking nobody.
     @Bean
     SmartInitializingSingleton internetdataUnreadProperties(Environment environment) {
-        return () -> unreadProperties(environment).forEach(message -> LOG.log(System.Logger.Level.WARNING, message));
+        return () -> {
+            refuseUnlistedConditions(environment);
+            unreadProperties(environment).forEach(message -> LOG.log(System.Logger.Level.WARNING, message));
+        };
+    }
+
+    // block-condition is a list, so the binder reads block-condition[0] and on and passes over every
+    // other name under it: a condition written without its dash bound to nothing. Every source is
+    // read, an environment variable among them, as the binder reads them all.
+    static void refuseUnlistedConditions(Environment environment) {
+        ConfigurationPropertyName prefix = ConfigurationPropertyName.of(PREFIX);
+        for (ConfigurationPropertySource source : ConfigurationPropertySources.get(environment)) {
+            if (!(source instanceof IterableConfigurationPropertySource listed)) {
+                continue;
+            }
+            listed.stream().filter(prefix::isAncestorOf).filter(name -> isUnlistedCondition(name)).findFirst()
+                    .ifPresent(name -> {
+                        StringBuilder written = new StringBuilder(PREFIX);
+                        for (int i = 1; i < name.getNumberOfElements(); i++) {
+                            written.append('.').append(name.getElement(i, ConfigurationPropertyName.Form.ORIGINAL));
+                        }
+                        throw new IllegalStateException("internetdata: " + written + " has no list index, so "
+                                + "nothing reads it and nobody would be blocked. block-condition is a list: start "
+                                + "each condition with a dash in YAML, or write block-condition[0] in a "
+                                + "properties file.");
+                    });
+        }
+    }
+
+    private static boolean isUnlistedCondition(ConfigurationPropertyName name) {
+        if (name.getNumberOfElements() < 3 || !name.getElement(1, ConfigurationPropertyName.Form.DASHED)
+                .replace("-", "").equals("blockcondition")) {
+            return false;
+        }
+        return !name.chop(3).isLastElementIndexed()
+                || !name.getElement(2, ConfigurationPropertyName.Form.ORIGINAL).matches("[0-9]+");
     }
 
     // One message for each name under internetdata that the application's configuration sets and the
