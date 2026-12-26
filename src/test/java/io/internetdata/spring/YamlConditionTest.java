@@ -1,6 +1,9 @@
 package io.internetdata.spring;
 
 import com.sun.net.httpserver.HttpServer;
+import io.internetdata.middleware.Core;
+import io.internetdata.middleware.Options;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -65,6 +68,15 @@ class YamlConditionTest {
         }
         yaml("block-condition:\n    - is_vpn: true").run(context -> assertEquals(403, status(context.getBean(
                 InternetDataFilter.class))));
+    }
+
+    // An application's own Core reads no property, so a stray one costs it nothing.
+    @Test
+    void anApplicationsOwnCoreStartsWhateverThePropertiesSay() {
+        yaml("block-condition:\n    is_vpn: true").withBean(Core.class,
+                () -> new Core<HttpServletRequest>(new Options<HttpServletRequest>().apiKey("k"),
+                        HttpServletRequest::getRemoteAddr))
+                .run(context -> assertNull(context.getStartupFailure()));
     }
 
     @Test

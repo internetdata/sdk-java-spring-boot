@@ -136,13 +136,18 @@ public class InternetDataAutoConfiguration {
 
     // Spring's binder passes over a property it has no setter for, so a misspelled one did nothing
     // without a word. A warning rather than a failed start, which a stray property should not cost.
-    // A block condition nothing reads is the exception: the app would start blocking nobody.
     @Bean
     SmartInitializingSingleton internetdataUnreadProperties(Environment environment) {
-        return () -> {
-            refuseUnlistedConditions(environment);
-            unreadProperties(environment).forEach(message -> LOG.log(System.Logger.Level.WARNING, message));
-        };
+        return () -> unreadProperties(environment).forEach(message -> LOG.log(System.Logger.Level.WARNING, message));
+    }
+
+    // A block condition nothing reads is worth a failed start, since the app would block nobody. Not
+    // where the application defines its own Core, which reads no property. Declared before the
+    // starter's Core, so the condition here sees the application's alone.
+    @Bean
+    @ConditionalOnMissingBean(Core.class)
+    SmartInitializingSingleton internetdataUnlistedConditions(Environment environment) {
+        return () -> refuseUnlistedConditions(environment);
     }
 
     // block-condition is a list, so the binder reads block-condition[0] and on and passes over every
@@ -161,9 +166,9 @@ public class InternetDataAutoConfiguration {
                             written.append('.').append(name.getElement(i, ConfigurationPropertyName.Form.ORIGINAL));
                         }
                         throw new IllegalStateException("internetdata: " + written + " has no list index, so "
-                                + "nothing reads it and nobody would be blocked. block-condition is a list: start "
-                                + "each condition with a dash in YAML, or write block-condition[0] in a "
-                                + "properties file.");
+                                + "nothing reads it and a condition written there blocks nobody. block-condition "
+                                + "is a list: start each condition with a dash in YAML, or write "
+                                + "block-condition[0] in a properties file.");
                     });
         }
     }
