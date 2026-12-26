@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## Unreleased
+
+### Fixes
+
+- A block-condition written without its dash fails the start ([`4e14211`](https://github.com/internetdata/sdk-java-spring-boot/commit/4e142116f495be86ea21b1ffb1d8c1f5b758912f))
+- A true or false where a block condition holds text fails the start ([`cb4b876`](https://github.com/internetdata/sdk-java-spring-boot/commit/cb4b876f1adaeb9d9d3e00977806ec22957b9283))
+
 ## 3.1.0 - 2026-12-25
 
 ### Features
