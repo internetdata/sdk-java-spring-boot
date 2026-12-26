@@ -75,6 +75,26 @@ class YamlConditionTest {
                 assertNull(context.getStartupFailure()));
     }
 
+    // YAML reads an unquoted NO as false, which the core ignores: the country was dropped, and every
+    // VPN visitor refused.
+    @Test
+    void aTrueOrFalseWhereTheAnswerHoldsTextFailsTheStartAndSaysToQuoteIt() {
+        for (String term : List.of("location: { country: NO }", "location:\n        country: [NO]",
+                "location: { region_code: ON }", "asn: { type: off }", "hostname: yes",
+                "vpn: { provider: [nordvpn, on] }", "user_agent: { verdict: no }")) {
+            yaml("block-condition:\n    - is_vpn: true\n      " + term).run(context -> {
+                assertNotNull(context.getStartupFailure(), term);
+                String message = rootCause(context.getStartupFailure()).getMessage();
+                assertTrue(message.contains("quote"), term + ": " + message);
+            });
+        }
+        // Quoted, it is Norway, and this visitor is from Austria. A flag set to false is still ignored.
+        yaml("block-condition:\n    - is_vpn: true\n      location: { country: \"NO\" }").run(context ->
+                assertEquals(200, status(context.getBean(InternetDataFilter.class))));
+        yaml("block-condition:\n    - is_vpn: true\n      is_tor: no").run(context ->
+                assertEquals(403, status(context.getBean(InternetDataFilter.class))));
+    }
+
     private static WebApplicationContextRunner runner() {
         return new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(InternetDataAutoConfiguration.class))

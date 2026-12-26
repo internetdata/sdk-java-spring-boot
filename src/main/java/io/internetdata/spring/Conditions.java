@@ -2,7 +2,10 @@ package io.internetdata.spring;
 
 import io.internetdata.middleware.Bound;
 import io.internetdata.middleware.Condition;
+import io.internetdata.model.LookupResponse;
 
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,9 +38,63 @@ final class Conditions {
         }
         List<Map<String, Object>> out = new ArrayList<>(conditions.size());
         for (Map<String, Object> one : conditions) {
-            out.add(object(one));
+            Map<String, Object> typed = object(one);
+            refuseFlagsForText(typed, LookupResponse.class, "");
+            out.add(typed);
         }
         return out;
+    }
+
+    // YAML reads an unquoted NO, off or yes as a true or false, and the core ignores a false one, so
+    // `country: NO` dropped the country and the other terms refused visitors from everywhere. The
+    // types of the answer's own members say which of them are text.
+    private static void refuseFlagsForText(Object want, Type type, String path) {
+        Type one = type instanceof ParameterizedType list ? list.getActualTypeArguments()[0] : type;
+        if (want instanceof List<?> anyOf) {
+            anyOf.forEach(entry -> refuseFlagsForText(entry, one, path));
+        } else if (!(one instanceof Class<?> model)) {
+            return;
+        } else if (want instanceof Boolean && isText(model)) {
+            String member = path.substring(path.lastIndexOf('.') + 1);
+            throw new IllegalArgumentException("internetdata: block condition " + path + " is " + want
+                    + ", where the answer holds text. YAML reads an unquoted NO (Norway) or off as false, and"
+                    + " yes or on as true: quote the value, as in " + member + ": \"NO\"");
+        } else if (want instanceof Map<?, ?> members) {
+            members.forEach((member, value) -> {
+                Type held = typeOf(model, String.valueOf(member));
+                if (held != null) {
+                    refuseFlagsForText(value, held, path.isEmpty() ? String.valueOf(member) : path + "." + member);
+                }
+            });
+        }
+    }
+
+    // A member's type in the answer's model, or null for a name it does not have.
+    private static Type typeOf(Class<?> model, String member) {
+        StringBuilder getter = new StringBuilder("get");
+        for (String word : member.split("_")) {
+            if (!word.isEmpty()) {
+                getter.append(Character.toUpperCase(word.charAt(0))).append(word, 1, word.length());
+            }
+        }
+        try {
+            return model.getMethod(getter.toString()).getGenericReturnType();
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    // A string, or one of the API's named values, which its model holds as a class around the string.
+    private static boolean isText(Class<?> type) {
+        if (type == String.class) {
+            return true;
+        }
+        try {
+            return type.getPackageName().equals(LookupResponse.class.getPackageName())
+                    && type.getMethod("getValue").getReturnType() == String.class;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
     }
 
     private static Map<String, Object> object(Map<String, Object> raw) {
