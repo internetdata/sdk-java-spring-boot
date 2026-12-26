@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # The floor the library targets, and the current LTS it is most often run on.
-        java: ['17', '21']
+        # The floor the library targets, and each LTS after it.
+        java: ['17', '21', '25']
         # The starter compiles against the Spring Boot 3 the pom names and runs
         # on Boot 4 unchanged, so one leg each: the pom's own versions, and Boot
         # 4 with the Spring Framework it pins.
