@@ -23,4 +23,4 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
-      - run: mvn -B verify ${{ matrix.boot == '4' && '-Dspring.boot.version=4.1.1 -Dspring.version=7.0.9' || '' }}
+      - run: mvn -B verify ${{ matrix.boot == '4' && '-Dspring.boot.version=4.1.4 -Dspring.version=7.0.12' || '' }}
