@@ -158,6 +158,37 @@
     </build>
 
     <profiles>
+        <!-- The tests' Tomcat alone: the one spring-boot-starter-web 3.5.16 brings has advisories.
+             .mvn/maven.config names a fixed one; with no tomcat.version set, an application and the
+             other CI legs take Spring Boot's own. -->
+        <profile>
+            <id>tests-tomcat</id>
+            <activation>
+                <property>
+                    <name>tomcat.version</name>
+                </property>
+            </activation>
+            <dependencyManagement>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.apache.tomcat.embed</groupId>
+                        <artifactId>tomcat-embed-core</artifactId>
+                        <version>${tomcat.version}</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.apache.tomcat.embed</groupId>
+                        <artifactId>tomcat-embed-el</artifactId>
+                        <version>${tomcat.version}</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.apache.tomcat.embed</groupId>
+                        <artifactId>tomcat-embed-websocket</artifactId>
+                        <version>${tomcat.version}</version>
+                    </dependency>
+                </dependencies>
+            </dependencyManagement>
+        </profile>
+
         <!-- Everything Maven Central requires and a normal build does not: sources,
              javadoc, GPG signatures, and the Central Portal upload. -->
         <profile>

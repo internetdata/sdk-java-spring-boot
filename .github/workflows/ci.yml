@@ -15,7 +15,8 @@ jobs:
         # The starter compiles against Spring Boot 3 and runs on Boot 4
         # unchanged. `floor` is the pom's own versions, what the published pom
         # declares; `pom` the newer patch releases .mvn/maven.config builds on;
-        # `4` the newest Boot 4 with the Spring Framework it pins.
+        # `4` the newest Boot 4 with the Spring Framework it pins. An empty
+        # tomcat.version leaves that leg on the Tomcat Boot 4 brings.
         boot: ['floor', 'pom', '4']
     steps:
       - uses: actions/checkout@v7
@@ -26,4 +27,4 @@ jobs:
           cache: maven
       - if: matrix.boot == 'floor'
         run: rm .mvn/maven.config
-      - run: mvn -B verify ${{ matrix.boot == '4' && '-Dspring.boot.version=4.2.1 -Dspring.version=7.1.1' || '' }}
+      - run: mvn -B verify ${{ matrix.boot == '4' && '-Dspring.boot.version=4.2.1 -Dspring.version=7.1.1 -Dtomcat.version=' || '' }}
