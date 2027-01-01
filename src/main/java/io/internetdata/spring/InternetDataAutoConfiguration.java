@@ -280,6 +280,7 @@ public class InternetDataAutoConfiguration {
                 .timeout(properties.getTimeout())
                 .retries(properties.getRetries())
                 .failClosed(properties.isFailClosed())
+                .allowBots(properties.isAllowBots())
                 .onMissingField(properties.getOnMissingField())
                 .ipSelector(internetdataIpSelector);
         if (properties.getBlockCondition() != null) {
@@ -300,7 +301,7 @@ public class InternetDataAutoConfiguration {
                         .anyMatch(pattern -> matcher.match(pattern, path) || matcher.match(pattern, whole));
             });
         }
-        return new Core<>(options, SELECTORS.defaultSelector());
+        return new Core<>(options, SELECTORS.defaultSelector(), request -> joinedHeader(request, "User-Agent"));
     }
 
     /**

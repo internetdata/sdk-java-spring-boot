@@ -36,6 +36,12 @@ public class InternetDataProperties {
     /** Block when the lookup itself fails. Our outage should not become yours. */
     private boolean failClosed;
 
+    /**
+     * Let verified crawlers through even when they match a block condition. Off by default.
+     * Enabling this sends the request's User-Agent with the lookup when it names a crawler.
+     */
+    private boolean allowBots;
+
     /** One of warn, throw or ignore. */
     private Options.OnMissingField onMissingField = Options.OnMissingField.WARN;
 
@@ -127,6 +133,14 @@ public class InternetDataProperties {
 
     public void setSkipPaths(List<String> skipPaths) {
         this.skipPaths = skipPaths;
+    }
+
+    public boolean isAllowBots() {
+        return allowBots;
+    }
+
+    public void setAllowBots(boolean allowBots) {
+        this.allowBots = allowBots;
     }
 
     public boolean isEnabled() {

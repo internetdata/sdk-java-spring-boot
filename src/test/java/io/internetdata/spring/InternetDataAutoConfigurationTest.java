@@ -73,12 +73,59 @@ class InternetDataAutoConfigurationTest {
     }
 
     private static int statusThrough(InternetDataFilter filter) throws Exception {
+        return statusThrough(filter, null);
+    }
+
+    private static int statusThrough(InternetDataFilter filter, String agent) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
         request.setRemoteAddr("127.0.0.1");
         request.addHeader("X-Real-IP", PUBLIC_IP);
+        if (agent != null) {
+            request.addHeader("User-Agent", agent);
+        }
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(request, response, new MockFilterChain());
         return response.getStatus();
+    }
+
+    @Test
+    void allowBotsLetsOnlyAVerifiedCrawlerThroughAndIsOffByDefault() throws IOException {
+        String googlebot = "Googlebot/2.1 (+https://www.google.com/bot.html)";
+        String spoofed = "Googlebot/2.1";
+        List<String> queries = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String query = exchange.getRequestURI().getQuery();
+            queries.add(query == null ? "" : query);
+            String answer = StubClients.with(PAID, "is_bot", "true");
+            if (query != null) {
+                String verdict = query.equals("user_agent=" + googlebot) ? "verified" : "spoofed";
+                answer = StubClients.with(answer, "user_agent",
+                        "{\"agent\":\"Googlebot\",\"kind\":\"bot\",\"verdict\":\"" + verdict + "\"}");
+            }
+            byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("content-type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        try {
+            runner(server, "internetdata.block-condition[0].is_bot=true", "internetdata.allow-bots=true")
+                    .run(context -> {
+                        InternetDataFilter filter = context.getBean(InternetDataFilter.class);
+                        assertEquals(200, statusThrough(filter, googlebot));
+                        assertEquals(403, statusThrough(filter, spoofed));
+                        assertEquals(403, statusThrough(filter, "curl/8.0"));
+                        assertEquals(403, statusThrough(filter, null));
+                    });
+            runner(server, "internetdata.block-condition[0].is_bot=true").run(context ->
+                    assertEquals(403, statusThrough(context.getBean(InternetDataFilter.class), googlebot)));
+        } finally {
+            server.stop(0);
+        }
+        // curl and the request with no header share the same cached address lookup.
+        assertEquals(List.of("user_agent=" + googlebot, "user_agent=" + spoofed, "", ""), queries);
     }
 
     // The README's first condition, through the binder that hands every value over as a string.
@@ -364,7 +411,7 @@ class InternetDataAutoConfigurationTest {
     // left the filter out, or left a base URL no lookup could use.
     @Test
     void anEmptyPropertyReadsAsUnset() {
-        for (String empty : List.of("retries=", "fail-closed=", "enabled=", "base-url=", "timeout=",
+        for (String empty : List.of("retries=", "fail-closed=", "enabled=", "base-url=", "timeout=", "allow-bots=",
                 "client-ip-header=", "on-missing-field=", "skip-paths=", "retries=${NOBODY_SETS_THIS:}",
                 "enabled=${NOBODY_SETS_THIS:}")) {
             String name = empty.substring(0, empty.indexOf('='));
@@ -377,6 +424,7 @@ class InternetDataAutoConfigurationTest {
                         InternetDataProperties properties = context.getBean(InternetDataProperties.class);
                         assertEquals(0, properties.getRetries(), name);
                         assertFalse(properties.isFailClosed(), name);
+                        assertFalse(properties.isAllowBots(), name);
                         assertTrue(properties.isEnabled(), name);
                         assertNull(properties.getBaseUrl(), name);
                         assertNull(properties.getClientIpHeader(), name);
@@ -423,14 +471,17 @@ class InternetDataAutoConfigurationTest {
                     .withPropertyValues("internetdata.apiKey=k", "internetdata.failClosed=true",
                             "internetdata.skip-paths[0]=/static/**", "internetdata.block-conditon[0].is_vpn=true",
                             "internetdata.block-conditon[1].is_tor=true", "internetdata.allow-bot=true",
-                            "internetdata.retrys=")
+                            "internetdata.untitled=x", "internetdata.retrys=")
                     .run(context -> {
                         assertNull(context.getStartupFailure(), "a stray property must not stop the app");
-                        assertEquals(2, warnings.size(), warnings.toString());
+                        assertEquals(3, warnings.size(), warnings.toString());
                         String misspelled = warnings.stream().filter(w -> w.contains("block-conditon")).findFirst()
                                 .orElseThrow();
                         assertTrue(misspelled.endsWith("Did you mean internetdata.block-condition?"), misspelled);
-                        String unknown = warnings.stream().filter(w -> w.contains("internetdata.allow-bot,")).findFirst()
+                        String bots = warnings.stream().filter(w -> w.contains("internetdata.allow-bot,")).findFirst()
+                                .orElseThrow();
+                        assertTrue(bots.endsWith("Did you mean internetdata.allow-bots?"), bots);
+                        String unknown = warnings.stream().filter(w -> w.contains("internetdata.untitled,")).findFirst()
                                 .orElseThrow();
                         assertTrue(unknown.contains("block-condition, client-ip-header"), unknown);
                     });
