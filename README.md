@@ -29,7 +29,7 @@ internetdata:
 
 If `INTERNETDATA_API_KEY` is unset, Spring leaves `${INTERNETDATA_API_KEY}` as written. The starter leaves the key out and warns at startup, naming the variable. A blank or missing key also gets a warning.
 
-A property under `internetdata` that the starter does not read is named in a warning at startup, and an empty one reads as unset.
+The starter warns at startup if it doesn't recognize a property under `internetdata`. An empty setting such as `timeout:` uses its default. To let everyone through, omit `block-condition`. The app won't start if you leave `block-condition:` blank or write `block-condition: []`.
 
 The filter auto-configures itself. Read the answer anywhere downstream:
 
