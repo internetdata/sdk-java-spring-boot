@@ -13,7 +13,7 @@ It looks up the visitor behind each request, where they are, which network they 
 <dependency>
     <groupId>io.internetdata</groupId>
     <artifactId>internetdata-spring-boot-starter</artifactId>
-    <version>3.1.0</version>
+    <version>3.2.0</version>
 </dependency>
 ```
 
@@ -27,7 +27,7 @@ internetdata:
   api-key: ${INTERNETDATA_API_KEY}
 ```
 
-If `INTERNETDATA_API_KEY` is unset, Spring leaves `${INTERNETDATA_API_KEY}` as written. The starter does not send that text as a key, and a warning at startup names the variable.
+If `INTERNETDATA_API_KEY` is unset, Spring leaves `${INTERNETDATA_API_KEY}` as written. The starter leaves the key out and warns at startup, naming the variable. A blank or missing key also gets a warning.
 
 A property under `internetdata` that the starter does not read is named in a warning at startup, and an empty one reads as unset.
 
@@ -89,11 +89,27 @@ String signup(HttpServletRequest request) {
 }
 ```
 
-Quote country and region codes in YAML, and start each condition with a dash. YAML reads an unquoted `NO` (Norway) as `false`, so write `country: ["NO", "SE"]`. In 3.1.0 a lone `country: NO` is dropped, and the condition's other members then refuse visitors from every country. `block-condition` is a list: in 3.1.0 one written without its dash is read by nothing, so every visitor gets in and nothing is logged. Later versions refuse to start on either mistake.
+Quote country and region codes in YAML. An unquoted `NO` (Norway) becomes `false`, so write `country: ["NO", "SE"]`. The app won't start if a condition puts `true` or `false` where text belongs, whether on its own or in a list. It also won't start if you leave out the dash before a condition in `block-condition`.
 
 In Java, build conditions with `Bound.gte(5).andLt(100)` and define your own `Core` bean, so a typo in a bound is a compile error rather than a silently ignored key.
 
 Replace the refusal by defining your own `InternetDataFilter` bean; the auto-configuration backs off to it.
+
+## Let verified crawlers through
+
+Set `allow-bots: true` to let a verified crawler through even if it matches a block condition. For example, to keep a hosting rule from blocking a search engine that indexes your site, use this in `application.yml`.
+
+```yaml
+internetdata:
+  api-key: ${INTERNETDATA_API_KEY}
+  allow-bots: true
+  block-condition:
+    - is_hosting: true
+```
+
+By default the filter sends no `User-Agent`. With `allow-bots` on, it sends up to 1,024 bytes of the header if it names a crawler. On a paid plan that includes the verdict, a `verified` answer lets the request through. You can still read the answer in your controller. A crawler name alone gives the visitor no exemption.
+
+The filter checks up to four distinct crawler headers per address each hour. After that it can still let the crawler through if the address itself has `bot.verified` set to `true`. Check `lookup.isAgentWithheld()` to tell when the filter left a crawler's header out of the lookup.
 
 ## Where the client address comes from
 
@@ -123,13 +139,13 @@ A callable cannot live in YAML, so anything more exotic, a chain depth or your o
 
 A selector of your own that reads a header should read every line of it: a proxy that adds a line of its own leaves `X-Forwarded-For` twice, and `request.getHeader(name)` returns only the first, which the visitor may have written. `String.join(", ", Collections.list(request.getHeaders(name)))` reads them as the one list they are, in order.
 
-If the address resolves to a private one, the filter says so once. That is expected locally and is the signal to fix your configuration anywhere else.
+If the address arrives with a port, the filter looks up the address alone. If the address resolves to a private one, the filter says so once. That is expected locally and is the signal to fix your configuration anywhere else.
 
 ## When a lookup fails
 
 The request is let through, and the reason is on `lookup.error()`. Our outage should not become yours, so a network failure, a rate limit or a rejected key all fail open. Set `fail-closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-A key past its organization's quota is a failed lookup too: the API refuses it with a `429`, which the client raises as `quota_exceeded`, so the request goes through with nothing attached, or is blocked under `fail-closed`. An answer whose `cap_reached` member is true (none is today) raises the same kind, and the starter logs that one at error level, naming `quota_exceeded`, at most once a minute.
+The API refuses a key past its organization's quota with a `429`, which the client raises as `quota_exceeded`. A rejected key or a spent quota is logged at error level, and a network failure, server error or rate limit as a warning, each at most once a minute.
 
 ## Cost and latency
 
@@ -148,7 +164,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The basics, which a free key answers, leave out `isVpn()`, `isHosting()`, `isCdn()`, the four proxy flags, the bot, carrier, satellite and service flags, the detail behind them, the company, the abuse contact and the paid members inside `location()` and `asn()`, such as `location().getCity()`. A member your plan does not include is an empty `Optional`, or null inside those two objects (`asn().getType()` too), which means "not in your plan" rather than "checked, and no". A `block-condition` on any of them reports it as missing.
+The basics, which a free key answers, leave out `isVpn()`, `isHosting()`, `isCdn()`, the five proxy flags, the bot, carrier, satellite and service flags, the detail behind them, the company, the abuse contact and the paid members inside `location()` and `asn()`, such as `location().getCity()`. A member your plan does not include is an empty `Optional`, or null inside those two objects (`asn().getType()` too), which means "not in your plan" rather than "checked, and no". A `block-condition` on any of them reports it as missing.
 
 ```java
 result.isVpn().orElse(false)   // when you only want the flag

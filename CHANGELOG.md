@@ -2,7 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
-## Unreleased
+## 3.2.0 - 2027-01-01
+
+### Features
+
+- Require internetdata 4.1.0 to handle forwarded ports and log failures ([`c919f5e`](https://github.com/internetdata/sdk-java-spring-boot/commit/c919f5e14310055e8cdf1405101203b97d8f656f))
+- Let verified crawlers through with allow-bots ([`0c745e7`](https://github.com/internetdata/sdk-java-spring-boot/commit/0c745e7ab2f27bb1b4200410d71e1ce338659384))
 
 ### Fixes
 
