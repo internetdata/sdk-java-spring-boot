@@ -109,6 +109,8 @@ internetdata:
 
 By default the filter sends no `User-Agent`. With `allow-bots` on, it sends up to 1,024 bytes of the header if it names a crawler. On a paid plan that includes the verdict, a `verified` answer lets the request through. You can still read the answer in your controller. A crawler name alone gives the visitor no exemption.
 
+If the filter sends a crawler header and your plan omits `user_agent`, the filter warns once. With `on-missing-field: throw`, that request fails even when the answer includes every field your block condition names.
+
 The filter checks up to four distinct crawler headers per address each hour. After that it can still let the crawler through if the address itself has `bot.verified` set to `true`. Check `lookup.isAgentWithheld()` to tell when the filter left a crawler's header out of the lookup.
 
 ## Where the client address comes from
@@ -117,16 +119,28 @@ This is the setting that decides whether any of the above works, and it is the o
 
 By default the filter uses `HttpServletRequest#getRemoteAddr`, the socket peer. **The servlet API has no trusted-proxy setting of its own.** Behind nginx, a load balancer, or a CDN, every visitor arrives wearing your proxy's address, and that is the address that gets looked up: every visitor gets your proxy's country and network, and if it is a hosting address, a hosting rule blocks everyone. nginx on the same machine is `127.0.0.1` and a load balancer usually has a private address, which the filter answers locally without a lookup, as an address with no country, and logs a warning.
 
-Spring Boot's own answer is the one to reach for first, because it rewrites `getRemoteAddr` before this filter ever runs:
+Let the web server rewrite `getRemoteAddr` before the filter runs. On [Spring Boot 4.2 or newer](https://docs.spring.io/spring-boot/how-to/webserver.html), use this setting.
+
+```yaml
+server:
+  request:
+    header:
+      forwarded:
+        strategy: web-server
+```
+
+On earlier versions of Spring Boot, use the older name.
 
 ```yaml
 server:
   forward-headers-strategy: native
 ```
 
-On Tomcat, Spring Boot's default server, `native` hands the header to Tomcat's `RemoteIpValve`. It believes `X-Forwarded-For` only when the connection comes from one of `server.tomcat.remoteip.internal-proxies` (every private and loopback address unless you narrow it), and reads the header from the right, so a visitor cannot choose their own address. Do not use `framework` for this: Spring's `ForwardedHeaderFilter` takes the left-most `X-Forwarded-For` entry from whoever connects, and the visitor writes that one, because nginx, AWS's Application Load Balancer and Cloudflare append to the header rather than replace it.
+On Tomcat, Spring Boot's default server, the `RemoteIpValve` reads `X-Forwarded-For` from the right. Restrict `server.tomcat.remoteip.internal-proxies` to the proxies you trust. Avoid the `framework` strategy when a proxy appends to this header. Spring's `ForwardedHeaderFilter` reads the leftmost entry, which can come from the visitor.
 
-For an edge that writes the address into its own header, name it:
+Use `client-ip-header` only for a header your edge overwrites with one address. A proxy that appends to `X-Forwarded-For` can leave a list there. The filter can't look up a list, so it warns once and lets the request through by default. For that setup, use the web server's proxy settings above.
+
+For an edge that sets `CF-Connecting-IP`, use this setting.
 
 ```yaml
 internetdata:
