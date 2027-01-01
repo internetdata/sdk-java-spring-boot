@@ -1,6 +1,7 @@
 package io.internetdata.spring;
 
 import com.sun.net.httpserver.HttpServer;
+import io.internetdata.ErrorKind;
 import io.internetdata.middleware.Core;
 import io.internetdata.middleware.Lookup;
 import jakarta.servlet.http.HttpServletRequest;
@@ -332,6 +333,36 @@ class InternetDataAutoConfigurationTest {
 
                     assertEquals("6.6.6.6, 203.0.113.9, 8.8.8.8", selector.apply(request));
                 });
+    }
+
+    @Test
+    void aListInASingleAddressHeaderWarnsOnceWithoutLoggingTheValue() {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        Handler handler = capturing(warnings);
+        List<String> sent = new CopyOnWriteArrayList<>();
+        HttpServer server = recordingAuthorization(sent);
+        try {
+            keyed(server, "k").run(context -> {
+                InternetDataFilter filter = context.getBean(InternetDataFilter.class);
+                for (String value : List.of("1.1.1.1, 8.8.8.8", "9.9.9.9, 8.8.8.8")) {
+                    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
+                    request.addHeader("X-Real-IP", value);
+                    MockHttpServletResponse response = new MockHttpServletResponse();
+                    filter.doFilter(request, response, new MockFilterChain());
+                    assertEquals(200, response.getStatus());
+                    Lookup lookup = InternetDataFilter.lookup(request).orElseThrow();
+                    assertEquals(value, lookup.ip().orElseThrow());
+                    assertEquals(ErrorKind.BAD_REQUEST, lookup.error().orElseThrow().kind());
+                }
+                assertEquals(List.of(), sent);
+                assertEquals(1, warnings.size(), warnings.toString());
+                assertTrue(warnings.get(0).contains("client-ip-header"), warnings.toString());
+                assertFalse(warnings.get(0).contains("8.8.8.8"));
+            });
+        } finally {
+            Logger.getLogger("io.internetdata").removeHandler(handler);
+            server.stop(0);
+        }
     }
 
     // One line is read as it was, and none falls back to the socket peer.

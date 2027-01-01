@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 /**
@@ -266,7 +267,21 @@ public class InternetDataAutoConfiguration {
     public Function<HttpServletRequest, String> internetdataIpSelector(
             InternetDataProperties properties) {
         String header = properties.getClientIpHeader();
-        return header == null ? SELECTORS.defaultSelector() : SELECTORS.header(header);
+        if (header == null) {
+            return SELECTORS.defaultSelector();
+        }
+        Function<HttpServletRequest, String> select = SELECTORS.header(header);
+        AtomicBoolean warned = new AtomicBoolean();
+        return request -> {
+            String address = select.apply(request);
+            // A proxy chain needs an explicit trust policy. Never guess which entry to look up.
+            if (address != null && address.indexOf(',') >= 0 && warned.compareAndSet(false, true)) {
+                LOG.log(System.Logger.Level.WARNING, "internetdata: client-ip-header received a list. "
+                        + "It needs one address. Set it to a header your proxy overwrites, or use "
+                        + "the web server's trusted proxy settings.");
+            }
+            return address;
+        };
     }
 
     @Bean
