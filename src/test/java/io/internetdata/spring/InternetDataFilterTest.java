@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -140,6 +141,85 @@ class InternetDataFilterTest {
         assertEquals(200, run(filter, request).getStatus(),
                 "local development must not lock you out of your own app");
         assertTrue(InternetDataFilter.lookup(request).orElseThrow().result().orElseThrow().isBogon());
+    }
+
+    private static InternetDataFilter behindProxy(List<String> warnings, List<String> paths) {
+        Options<HttpServletRequest> options = new Options<HttpServletRequest>()
+                .client(StubClients.recording(FREE, "8.8.8.8", paths))
+                .ipSelector(SELECTORS.header("X-Real-IP"))
+                .blockCondition(Map.of("is_hosting", true))
+                .onWarn(warnings::add);
+        return new InternetDataFilter(new Core<>(options, SELECTORS.defaultSelector()), InternetDataFilter::refuse);
+    }
+
+    @Test
+    void privateAddressesInTheHeaderWarnOnceWithoutHidingAMissingField() throws Exception {
+        JsonNode c = middleware.get("bogonWarning");
+        List<String> paths = new CopyOnWriteArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        InternetDataFilter filter = behindProxy(warnings, paths);
+        for (JsonNode ip : c.get("ips")) {
+            MockHttpServletRequest request = request();
+            request.addHeader("X-Real-IP", ip.asText());
+            assertEquals(200, run(filter, request).getStatus());
+            assertTrue(InternetDataFilter.lookup(request).orElseThrow().result().orElseThrow().isBogon());
+        }
+        int expected = c.get("warnings").asInt();
+        assertEquals(expected, warnings.size(), warnings.toString());
+        assertEquals(List.of(), paths);
+
+        MockHttpServletRequest request = request();
+        request.addHeader("X-Real-IP", "8.8.8.8");
+        assertEquals(200, run(filter, request).getStatus());
+        assertEquals(List.of("/8.8.8.8"), paths);
+        assertEquals(expected + 1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(expected).contains("is_hosting"), warnings.toString());
+    }
+
+    @Test
+    void theWarningLeavesOutTheZoneFromTheHeader() throws Exception {
+        JsonNode zoned = middleware.get("bogonWarning").get("zoned");
+        List<String> paths = new CopyOnWriteArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        MockHttpServletRequest request = request();
+        request.addHeader("X-Real-IP", zoned.get("ip").asText());
+        assertEquals(200, run(behindProxy(warnings, paths), request).getStatus());
+        assertEquals(List.of(), paths);
+        assertEquals(1, warnings.size());
+        String warning = warnings.get(0);
+        assertTrue(warning.contains(zoned.get("names").asText() + ", which is not a public address"), warning);
+        assertFalse(warning.contains("forged"));
+        assertTrue(warning.chars().noneMatch(Character::isISOControl));
+    }
+
+    private static Lookup zonedPeer(String peer, List<String> paths) throws Exception {
+        Options<HttpServletRequest> options = new Options<HttpServletRequest>()
+                .client(StubClients.recording(FREE, "2606:4700:4700::1111", paths))
+                .failClosed(true)
+                .blockCondition(Map.of("is_vpn", true));
+        InternetDataFilter filter = new InternetDataFilter(
+                new Core<>(options, SELECTORS.defaultSelector()), InternetDataFilter::refuse);
+        MockHttpServletRequest request = request();
+        request.setRemoteAddr(peer);
+        assertEquals(200, run(filter, request).getStatus());
+        return InternetDataFilter.lookup(request).orElseThrow();
+    }
+
+    @Test
+    void aLinkLocalPeerKeepsItsZoneAndPassesWithoutALookup() throws Exception {
+        List<String> paths = new CopyOnWriteArrayList<>();
+        Lookup lookup = zonedPeer("fe80::1%eth0", paths);
+        assertEquals("fe80::1%eth0", lookup.ip().orElseThrow());
+        assertTrue(lookup.result().orElseThrow().isBogon());
+        assertEquals(List.of(), paths);
+    }
+
+    @Test
+    void aPublicPeerIsLookedUpWithoutItsZone() throws Exception {
+        List<String> paths = new CopyOnWriteArrayList<>();
+        Lookup lookup = zonedPeer("2606:4700:4700::1111%eth0", paths);
+        assertEquals("2606:4700:4700::1111", lookup.ip().orElseThrow());
+        assertEquals(List.of("/2606:4700:4700::1111"), paths);
     }
 
     // The servlet API has no trusted-proxy setting, so the default really is the socket peer and

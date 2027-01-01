@@ -39,7 +39,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>17</maven.compiler.release>
-        <internetdata.version>4.0.0</internetdata.version>
+        <internetdata.version>4.1.0</internetdata.version>
         <!-- The oldest Spring Boot and Spring an application needs, which is what the published pom
              declares. .mvn/maven.config builds and tests on newer patch releases, so a fix in the
              test tree raises nothing for an application; CI also tests these two, without that file. -->

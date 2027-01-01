@@ -328,7 +328,7 @@ class InternetDataAutoConfigurationTest {
     }
 
     @Test
-    void aBlankKeyGoesOutAsNoKeyWithoutAWarning() {
+    void aBlankKeyGoesOutAsNoKeyAndWarnsOnce() {
         List<String> warnings = new CopyOnWriteArrayList<>();
         Handler handler = capturing(warnings);
         List<String> sent = new CopyOnWriteArrayList<>();
@@ -337,7 +337,8 @@ class InternetDataAutoConfigurationTest {
             keyed(server, "${INTERNETDATA_TEST_KEY_NOBODY_SETS:}").run(context -> {
                 assertEquals(200, statusThrough(context.getBean(InternetDataFilter.class)));
                 assertEquals(List.of("none"), sent, "a blank key is no key, never a bare Bearer");
-                assertTrue(warnings.isEmpty(), "a default written on purpose is no mistake: " + warnings);
+                assertEquals(1, warnings.size(), warnings.toString());
+                assertTrue(warnings.get(0).contains("no API key"), warnings.toString());
             });
         } finally {
             Logger.getLogger("io.internetdata").removeHandler(handler);
